@@ -142,39 +142,64 @@ def plot_fig2_statcast_overview(df: pd.DataFrame):
 def plot_fig3_yamamoto_3d(df: pd.DataFrame):
     """圖 3：山本由伸代表球種 3D 軌跡與本壘板進壘點對照。"""
     setup_matplotlib()
-    fig = plt.figure(figsize=(12, 5))
+    fig = plt.figure(figsize=(13, 5.4))
     ax3d = fig.add_subplot(1, 2, 1, projection="3d")
     ax2d = fig.add_subplot(1, 2, 2)
 
     sub = df[(df["pitcher"] == "yamamoto") & (df["home_team"] != "COL")]
     env = Environment(rho=RHO_SUMMER)
+    rel_pts = []
+    plate_pts = []
+
+    key_cols = ["x0", "y0", "z0", "vx0", "vy0", "vz0", "spin_rad_s", "spin_axis_deg"]
     for pt in ["FF", "CU", "FS", "FC"]:
-        med = sub[sub["pitch_type"] == pt].median(numeric_only=True)
-        s0 = med[["x0", "y0", "z0", "vx0", "vy0", "vz0"]].to_numpy(dtype=float)
-        omega = spin_axis_to_vector(med["spin_axis_deg"], med["spin_rad_s"], efficiency=1.0)
+        grp = sub[sub["pitch_type"] == pt]
+        # 取最接近各欄位中位數的真實單球，確保初值與實測進壘點屬於同一顆球
+        normed = (grp[key_cols] - grp[key_cols].median()) / grp[key_cols].std().replace(0, 1.0)
+        med_pitch = grp.loc[(normed ** 2).sum(axis=1).idxmin()]
+
+        s0 = med_pitch[["x0", "y0", "z0", "vx0", "vy0", "vz0"]].to_numpy(dtype=float)
+        omega = spin_axis_to_vector(med_pitch["spin_axis_deg"], med_pitch["spin_rad_s"], efficiency=1.0)
         res = simulate_pitch(s0, omega, env=env, compute_pfx=False)
         traj = res["trajectory"]
         c = PITCH_COLORS[pt]
-        ax3d.plot(traj[:, 1], traj[:, 2], traj[:, 3], color=c, lw=2, label=pt)
-        ax2d.scatter(res["plate_x"] * 100, res["plate_z"] * 100, color=c, marker="o", s=80, label=f"{pt} 模擬")
-        ax2d.scatter(med["plate_x_m"] * 100, med["plate_z_m"] * 100, color=c, marker="x", s=80, lw=2, label=f"{pt} 實測")
 
-    ax3d.set_xlabel("x (m)")
-    ax3d.set_ylabel("y (m)")
-    ax3d.set_zlabel("z (m)")
+        ax3d.plot(traj[:, 1], traj[:, 2], traj[:, 3], color=c, lw=2.2, label=pt)
+        rel_pts.append(traj[0, 1:4])
+        plate_pts.append([res["plate_x"], Y_PLATE, res["plate_z"]])
+
+        sx, sz = res["plate_x"] * 100, res["plate_z"] * 100
+        rx, rz = med_pitch["plate_x_m"] * 100, med_pitch["plate_z_m"] * 100
+        ax2d.plot([sx, rx], [sz, rz], color=c, ls="--", lw=1.3, alpha=0.75)
+        ax2d.scatter(sx, sz, color=c, marker="o", s=85, zorder=4, label=f"{pt} 模擬")
+        ax2d.scatter(rx, rz, color=c, marker="x", s=85, lw=2.2, zorder=4, label=f"{pt} 實測")
+
+    rel_mean = np.mean(rel_pts, axis=0)
+    ax3d.scatter([rel_mean[0]], [rel_mean[1]], [rel_mean[2]], color="black", marker="*", s=140, zorder=5)
+    ax3d.text(rel_mean[0], rel_mean[1], rel_mean[2] + 0.10, "投手放球點\n($y \\approx 16.6$ m)", fontsize=8.5, ha="center", fontweight="bold")
+
+    # 本壘板／捕手位置標示
+    ax3d.plot([-0.216, 0.216, 0.216, -0.216, -0.216], [Y_PLATE]*5, [0.46, 0.46, 1.07, 1.07, 0.46], "k--", lw=1.1, alpha=0.6)
+    ax3d.text(0.05, Y_PLATE, 1.16, "本壘板 / 捕手視角 (y = 0.43 m)", fontsize=8.5, ha="center", fontweight="bold")
+
+    ax3d.view_init(elev=18, azim=-55)
+    ax3d.set_xlabel("x (m，+x 朝一壘)")
+    ax3d.set_ylabel("y (m，往投手方向)")
+    ax3d.set_zlabel("z (m，高度)")
     ax3d.set_title("(a) 山本由伸各球種 3D 模擬軌跡")
-    ax3d.legend(fontsize=8)
+    ax3d.legend(loc="upper left", fontsize=8.5)
 
     # 畫示意好球帶框（寬度約 43.2 cm，高度約 46~107 cm）
-    ax2d.plot([-21.6, 21.6, 21.6, -21.6, -21.6], [46, 46, 107, 107, 46], "k--", lw=1, alpha=0.6, label="好球帶參考框")
-    ax2d.set_xlabel("plate_x (cm)")
-    ax2d.set_ylabel("plate_z (cm)")
-    ax2d.set_title("(b) 中位數代表球進壘點：模擬 (○) vs. 實測 (×)")
+    ax2d.plot([-21.6, 21.6, 21.6, -21.6, -21.6], [46, 46, 107, 107, 46], "k--", lw=1.1, alpha=0.6, label="好球帶參考框")
+    ax2d.set_xlim(-28, 28)
+    ax2d.set_xlabel("plate_x (cm，捕手視角 +x 朝一壘)")
+    ax2d.set_ylabel("plate_z (cm，離地高度)")
+    ax2d.set_title("(b) 代表球進壘點：基準模擬 (○) vs. 實測 (×)")
     ax2d.grid(alpha=0.3)
-    ax2d.legend(fontsize=7, ncol=2)
+    ax2d.legend(loc="upper left", bbox_to_anchor=(1.02, 1.0), fontsize=8, frameon=True)
 
     fig.tight_layout()
-    fig.savefig(FIG_DIR / "fig3_yamamoto_3d_trajectories.png", dpi=300)
+    fig.savefig(FIG_DIR / "fig3_yamamoto_3d_trajectories.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
 
 
