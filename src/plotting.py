@@ -342,30 +342,59 @@ def plot_fig5_spin_efficiency(eta_df: pd.DataFrame):
 
 
 def plot_fig6_environment(env_df: pd.DataFrame):
-    """圖 6：高海拔空氣密度與風速對進壘點之偏移影響。"""
+    """圖 6：高海拔空氣密度與強風 (10 m/s) 對進壘點之偏移影響（分組長條圖）。"""
     setup_matplotlib()
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.8))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.2))
 
-    # 左圖：密度比較 (Coors Field vs 標準 1.225，以夏季 1.17 為基準)
-    dens = env_df[env_df["scenario"].isin(["海平面標準 (1.225)", "Coors Field (1.010)"])]
-    for sc, grp in dens.groupby("scenario"):
-        ax1.plot(grp["pitch_label"], grp["delta_z_cm"], "o-", label=f"{sc} Δz")
-        ax1.plot(grp["pitch_label"], grp["delta_x_cm"], "s--", label=f"{sc} Δx")
-    ax1.axhline(0, color="gray", lw=0.8, ls=":")
+    pitches = ["山本 FF", "山本 CU", "大谷 ST", "Misiorowski FF"]
+    x = np.arange(len(pitches))
+    w = 0.34
+
+    # 左圖 (a)：Coors Field (1.010) 相較夏季海平面 (1.170) 的水平與垂直偏移
+    coors = env_df[env_df["scenario"] == "Coors Field (1.010)"].set_index("pitch_label").loc[pitches]
+    b_dx = ax1.bar(x - w / 2, coors["delta_x_cm"], width=w, color="#FF7F0E", alpha=0.9, label="水平偏移 $\\Delta x$ (+x 朝一壘)")
+    b_dz = ax1.bar(x + w / 2, coors["delta_z_cm"], width=w, color="#1F77B4", alpha=0.9, label="垂直偏移 $\\Delta z$ (+z 朝上)")
+
+    for bars in (b_dx, b_dz):
+        for bar in bars:
+            h = bar.get_height()
+            va = "bottom" if h >= 0 else "top"
+            off = 0.25 if h >= 0 else -0.25
+            ax1.text(bar.get_x() + bar.get_width() / 2, h + off, f"{h:+.1f}",
+                     ha="center", va=va, fontsize=8.5, fontweight="bold")
+
+    ax1.axhline(0, color="black", lw=0.9)
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(pitches, fontsize=9)
+    ax1.set_ylim(-10, 10.5)
     ax1.set_ylabel("相較夏季海平面之偏移 (cm)")
-    ax1.set_title("(a) 空氣密度變化（海拔效應）")
-    ax1.grid(alpha=0.3)
-    ax1.legend(fontsize=8)
+    ax1.set_title("(a) 高海拔球場 Coors Field ($\\rho=1.01$ vs. $1.17$)")
+    ax1.grid(axis="y", alpha=0.3)
+    ax1.legend(loc="upper right", fontsize=8.5)
 
-    # 右圖：風速比較
-    winds = env_df[env_df["scenario"].str.contains("風")]
-    for pt, grp in winds.groupby("pitch_label"):
-        ax2.plot(grp["scenario"], np.hypot(grp["delta_x_cm"], grp["delta_z_cm"]), "o-", label=pt)
+    # 右圖 (b)：10 m/s 順風、逆風、側風對進壘點之總偏移距離
+    wind_scs = [
+        ("順風 10 m/s", "#2CA02C", "順風 10 m/s"),
+        ("逆風 10 m/s", "#B22222", "逆風 10 m/s"),
+        ("側風(+x) 10 m/s", "#9467BD", "側風 10 m/s"),
+    ]
+    w3 = 0.26
+    for i, (sc_key, color, lbl) in enumerate(wind_scs):
+        sub = env_df[env_df["scenario"] == sc_key].set_index("pitch_label").loc[pitches]
+        tot = np.hypot(sub["delta_x_cm"], sub["delta_z_cm"])
+        bars = ax2.bar(x + (i - 1) * w3, tot, width=w3, color=color, alpha=0.88, label=lbl)
+        for bar in bars:
+            h = bar.get_height()
+            ax2.text(bar.get_x() + bar.get_width() / 2, h + 0.7, f"{h:.1f}",
+                     ha="center", va="bottom", fontsize=8, fontweight="bold")
+
+    ax2.set_xticks(x)
+    ax2.set_xticklabels(pitches, fontsize=9)
+    ax2.set_ylim(0, 47)
     ax2.set_ylabel("總進壘點偏移距離 (cm)")
-    ax2.set_title("(b) 順風、逆風與側風 (5 / 10 m/s) 總偏移")
-    ax2.tick_params(axis="x", rotation=25)
-    ax2.grid(alpha=0.3)
-    ax2.legend(fontsize=8)
+    ax2.set_title("(b) 10 m/s 強風對各球種之總偏移比較")
+    ax2.grid(axis="y", alpha=0.3)
+    ax2.legend(loc="upper right", fontsize=8.5)
 
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig6_environment_perturbation.png", dpi=300)
