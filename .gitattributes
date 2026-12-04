@@ -1,0 +1,6 @@
+# 統一換行符號，避免 Windows / macOS 協作時出現整檔差異
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.csv text eol=lf
+*.png binary

@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 虛擬環境
+.venv/
+venv/
+env/
+
+# 環境變數與金鑰（絕不提交）
+.env
+.env.*
+
+# Jupyter
+.ipynb_checkpoints/
+
+# pybaseball 快取
+.pybaseball/
+
+# 編輯器與系統檔
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Office 暫存檔
+~$*
