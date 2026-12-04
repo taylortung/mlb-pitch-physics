@@ -1,0 +1,303 @@
+"""統一繪圖模組：輸出符合論文規範的 300 DPI PNG 圖表。"""
+
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+from src.physics_core import (
+    RHO_COORS,
+    RHO_STANDARD,
+    RHO_SUMMER,
+    Y_DECISION,
+    Y_PLATE,
+    Environment,
+    analytic_drag_only,
+    derivatives,
+    simulate_pitch,
+    spin_axis_to_vector,
+    step_euler,
+    step_rk4,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+FIG_DIR = ROOT / "figures"
+
+# 固定球種配色盤
+PITCH_COLORS = {
+    "FF": "#B22222",  # 四縫線：深紅
+    "ST": "#FF7F0E",  # Sweeper：亮橘
+    "CU": "#1F77B4",  # 曲球：寶藍
+    "FS": "#2CA02C",  # 指叉球：翠綠
+    "FC": "#9467BD",  # 卡特球：紫
+    "SL": "#B8860B",  # 滑球：黃褐
+    "SI": "#8C564B",  # 伸卡球：棕
+    "CH": "#17BECF",  # 變速球：青
+}
+
+PITCHER_NAMES_ZH = {
+    "yamamoto": "山本由伸",
+    "ohtani": "大谷翔平",
+    "teng": "鄧愷威",
+    "misiorowski": "J. Misiorowski",
+}
+
+
+def setup_matplotlib():
+    """設定中文字型、負號顯示與統一視覺風格。"""
+    plt.rcParams["font.sans-serif"] = ["Microsoft JhengHei", "PingFang TC", "DejaVu Sans"]
+    plt.rcParams["mathtext.fontset"] = "stixsans"
+    plt.rcParams["axes.unicode_minus"] = False
+    plt.rcParams["figure.dpi"] = 150
+    plt.rcParams["savefig.dpi"] = 300
+
+
+def plot_fig1_numerical_validation():
+    """圖 1：純阻力解析解驗證與 Euler vs. RK4 步長收斂對數圖。"""
+    setup_matplotlib()
+    FIG_DIR.mkdir(parents=True, exist_ok=True)
+    env = Environment(rho=RHO_SUMMER, use_magnus=False, use_gravity=False)
+    v0 = 42.0
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.5))
+
+    # 左圖：速度衰減解析解 vs RK4
+    t_dense = np.linspace(0, 0.5, 200)
+    _, v_exact = analytic_drag_only(t_dense, v0, env)
+    dt_vis = 0.02
+    s = np.array([0.0, 0.0, 0.0, 0.0, v0, 0.0])
+    ts_rk4, vs_rk4 = [0.0], [v0]
+    for step in range(int(0.5 / dt_vis)):
+        s = step_rk4(derivatives, step * dt_vis, s, dt_vis, np.zeros(3), env)
+        ts_rk4.append((step + 1) * dt_vis)
+        vs_rk4.append(s[4])
+
+    ax1.plot(t_dense, v_exact, "k-", lw=2, label="解析解 $v(t)=v_0/(1+kv_0 t)$")
+    ax1.plot(ts_rk4, vs_rk4, "o", color="#B22222", ms=4, label="RK4 數值解 ($\\Delta t=0.02$ s)")
+    ax1.set_xlabel("時間 t (s)")
+    ax1.set_ylabel("速度 v (m/s)")
+    ax1.set_title("(a) 純空氣阻力水平運動驗證")
+    ax1.grid(alpha=0.3)
+    ax1.legend()
+
+    # 右圖：雙對數收斂圖 (t=0.4 s)
+    dts = [1e-1, 1e-2, 1e-3, 1e-4]
+    errs_euler, errs_rk4 = [], []
+    _, v_ref = analytic_drag_only(0.4, v0, env)
+    for dt in dts:
+        steps = int(round(0.4 / dt))
+        for m, lst in [("euler", errs_euler), ("rk4", errs_rk4)]:
+            stepper = step_rk4 if m == "rk4" else step_euler
+            st = np.array([0.0, 0.0, 0.0, 0.0, v0, 0.0])
+            for i in range(steps):
+                st = stepper(derivatives, i * dt, st, dt, np.zeros(3), env)
+            lst.append(max(abs(st[4] - v_ref), 1e-15))
+
+    ax2.loglog(dts, errs_euler, "s--", color="#1F77B4", label="Explicit Euler ($\\sim O(\\Delta t)$)")
+    ax2.loglog(dts, errs_rk4, "o-", color="#B22222", label="RK4 ($\\sim O(\\Delta t^4)$)")
+    ax2.axvline(1e-3, color="gray", ls=":", label="選用步長 $\\Delta t=10^{-3}$ s")
+    ax2.set_xlabel("時間步長 $\\Delta t$ (s)")
+    ax2.set_ylabel("速度絕對誤差 $|v_{num} - v_{exact}|$ (m/s)")
+    ax2.set_title("(b) 數值積分收斂階數比較")
+    ax2.grid(True, which="both", alpha=0.25)
+    ax2.legend()
+
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "fig1_numerical_validation.png", dpi=300)
+    plt.close(fig)
+
+
+def plot_fig2_statcast_overview(df: pd.DataFrame):
+    """圖 2：2026 四位投手球種實測位移 (pfx_x vs pfx_z) 總覽。"""
+    setup_matplotlib()
+    fig, axes = plt.subplots(2, 2, figsize=(11, 9), sharex=True, sharey=True)
+    order = ["yamamoto", "ohtani", "teng", "misiorowski"]
+
+    for ax, pitcher in zip(axes.flat, order):
+        sub = df[(df["pitcher"] == pitcher) & (df["home_team"] != "COL")]
+        for pt, grp in sub.groupby("pitch_type"):
+            color = PITCH_COLORS.get(pt, "#555555")
+            ax.scatter(
+                grp["pfx_x_m"] * 100.0, grp["pfx_z_m"] * 100.0,
+                s=10, alpha=0.45, color=color, label=f"{pt} (N={len(grp)})",
+            )
+        ax.axhline(0, color="gray", lw=0.8, ls="--")
+        ax.axvline(0, color="gray", lw=0.8, ls="--")
+        ax.set_title(f"{PITCHER_NAMES_ZH[pitcher]} (2026 實測)")
+        ax.grid(alpha=0.25)
+        ax.legend(loc="best", fontsize=8, markerscale=1.5)
+
+    fig.supxlabel("水平位移 pfx_x (cm，捕手視角 +x 朝一壘)")
+    fig.supylabel("誘導垂直位移 pfx_z (cm)")
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "fig2_statcast_overview.png", dpi=300)
+    plt.close(fig)
+
+
+def plot_fig3_yamamoto_3d(df: pd.DataFrame):
+    """圖 3：山本由伸代表球種 3D 軌跡與本壘板進壘點對照。"""
+    setup_matplotlib()
+    fig = plt.figure(figsize=(12, 5))
+    ax3d = fig.add_subplot(1, 2, 1, projection="3d")
+    ax2d = fig.add_subplot(1, 2, 2)
+
+    sub = df[(df["pitcher"] == "yamamoto") & (df["home_team"] != "COL")]
+    env = Environment(rho=RHO_SUMMER)
+    for pt in ["FF", "CU", "FS", "FC"]:
+        med = sub[sub["pitch_type"] == pt].median(numeric_only=True)
+        s0 = med[["x0", "y0", "z0", "vx0", "vy0", "vz0"]].to_numpy(dtype=float)
+        omega = spin_axis_to_vector(med["spin_axis_deg"], med["spin_rad_s"], efficiency=1.0)
+        res = simulate_pitch(s0, omega, env=env, compute_pfx=False)
+        traj = res["trajectory"]
+        c = PITCH_COLORS[pt]
+        ax3d.plot(traj[:, 1], traj[:, 2], traj[:, 3], color=c, lw=2, label=pt)
+        ax2d.scatter(res["plate_x"] * 100, res["plate_z"] * 100, color=c, marker="o", s=80, label=f"{pt} 模擬")
+        ax2d.scatter(med["plate_x_m"] * 100, med["plate_z_m"] * 100, color=c, marker="x", s=80, lw=2, label=f"{pt} 實測")
+
+    ax3d.set_xlabel("x (m)")
+    ax3d.set_ylabel("y (m)")
+    ax3d.set_zlabel("z (m)")
+    ax3d.set_title("(a) 山本由伸各球種 3D 模擬軌跡")
+    ax3d.legend(fontsize=8)
+
+    # 畫示意好球帶框（寬度約 43.2 cm，高度約 46~107 cm）
+    ax2d.plot([-21.6, 21.6, 21.6, -21.6, -21.6], [46, 46, 107, 107, 46], "k--", lw=1, alpha=0.6, label="好球帶參考框")
+    ax2d.set_xlabel("plate_x (cm)")
+    ax2d.set_ylabel("plate_z (cm)")
+    ax2d.set_title("(b) 中位數代表球進壘點：模擬 (○) vs. 實測 (×)")
+    ax2d.grid(alpha=0.3)
+    ax2d.legend(fontsize=7, ncol=2)
+
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "fig3_yamamoto_3d_trajectories.png", dpi=300)
+    plt.close(fig)
+
+
+def plot_fig4_sweeper_comparison(sw_df: pd.DataFrame):
+    """圖 4：大谷翔平 vs. 鄧愷威 Sweeper 實測與純馬格努斯模擬對比。"""
+    setup_matplotlib()
+    fig, ax = plt.subplots(figsize=(7.5, 5.5))
+
+    markers = {"ohtani": "o", "teng": "s"}
+    for _, r in sw_df.iterrows():
+        p = r["pitcher"]
+        name = PITCHER_NAMES_ZH[p]
+        m = markers[p]
+        ax.scatter(r["real_pfx_x_cm"], r["real_pfx_z_cm"], s=140, marker=m, color="#FF7F0E", edgecolor="k",
+                   label=f"{name} 實測 ({r['spin_rpm']:.0f} rpm, {r['spin_axis_deg']:.0f}°)")
+        ax.scatter(r["sim_pfx_x_eta1_cm"], r["sim_pfx_z_eta1_cm"], s=140, marker=m, facecolors="none", edgecolor="#B22222", lw=2,
+                   label=f"{name} 純馬格努斯 (η=1)")
+        ax.annotate("", xy=(r["real_pfx_x_cm"], r["real_pfx_z_cm"]),
+                    xytext=(r["sim_pfx_x_eta1_cm"], r["sim_pfx_z_eta1_cm"]),
+                    arrowprops=dict(arrowstyle="->", color="gray", ls="--", lw=1.2))
+
+    ax.axhline(0, color="gray", lw=0.8, ls=":")
+    ax.axvline(0, color="gray", lw=0.8, ls=":")
+    ax.set_xlabel("水平位移 pfx_x (cm)")
+    ax.set_ylabel("誘導垂直位移 pfx_z (cm)")
+    ax.set_title("大谷翔平 vs. 鄧愷威 Sweeper：實測與純馬格努斯理論對比（箭頭顯示 SSW 垂直升力落差）")
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=8.5)
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "fig4_sweeper_comparison.png", dpi=300)
+    plt.close(fig)
+
+
+def plot_fig5_spin_efficiency(eta_df: pd.DataFrame):
+    """圖 5：各球種最佳等效旋轉效率 η 與 RMSE 改善對比。"""
+    setup_matplotlib()
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.8))
+
+    labels = [f"{PITCHER_NAMES_ZH[r['pitcher']]}\n{r['pitch_type']}" for _, r in eta_df.iterrows()]
+    x = np.arange(len(labels))
+    colors = [PITCH_COLORS.get(r["pitch_type"], "#555555") for _, r in eta_df.iterrows()]
+
+    ax1.bar(x, eta_df["eta_opt"] * 100.0, color=colors, alpha=0.85)
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(labels, fontsize=8)
+    ax1.set_ylim(0, 110)
+    ax1.set_ylabel("反推等效旋轉效率 η (%)")
+    ax1.set_title("(a) 各代表球種最佳等效旋轉效率")
+    ax1.grid(axis="y", alpha=0.3)
+
+    w = 0.36
+    ax2.bar(x - w / 2, eta_df["rmse_eta1_cm"], width=w, color="#888888", label="基準模型 (η = 1)")
+    ax2.bar(x + w / 2, eta_df["rmse_opt_cm"], width=w, color="#B22222", label="最佳化 η 後")
+    ax2.set_xticks(x)
+    ax2.set_xticklabels(labels, fontsize=8)
+    ax2.set_ylabel("進壘點 RMSE (cm)")
+    ax2.set_title("(b) 導入等效旋轉效率前後誤差比較")
+    ax2.grid(axis="y", alpha=0.3)
+    ax2.legend()
+
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "fig5_spin_efficiency.png", dpi=300)
+    plt.close(fig)
+
+
+def plot_fig6_environment(env_df: pd.DataFrame):
+    """圖 6：高海拔空氣密度與風速對進壘點之偏移影響。"""
+    setup_matplotlib()
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.8))
+
+    # 左圖：密度比較 (Coors Field vs 標準 1.225，以夏季 1.17 為基準)
+    dens = env_df[env_df["scenario"].isin(["海平面標準 (1.225)", "Coors Field (1.010)"])]
+    for sc, grp in dens.groupby("scenario"):
+        ax1.plot(grp["pitch_label"], grp["delta_z_cm"], "o-", label=f"{sc} Δz")
+        ax1.plot(grp["pitch_label"], grp["delta_x_cm"], "s--", label=f"{sc} Δx")
+    ax1.axhline(0, color="gray", lw=0.8, ls=":")
+    ax1.set_ylabel("相較夏季海平面之偏移 (cm)")
+    ax1.set_title("(a) 空氣密度變化（海拔效應）")
+    ax1.grid(alpha=0.3)
+    ax1.legend(fontsize=8)
+
+    # 右圖：風速比較
+    winds = env_df[env_df["scenario"].str.contains("風")]
+    for pt, grp in winds.groupby("pitch_label"):
+        ax2.plot(grp["scenario"], np.hypot(grp["delta_x_cm"], grp["delta_z_cm"]), "o-", label=pt)
+    ax2.set_ylabel("總進壘點偏移距離 (cm)")
+    ax2.set_title("(b) 順風、逆風與側風 (5 / 10 m/s) 總偏移")
+    ax2.tick_params(axis="x", rotation=25)
+    ax2.grid(alpha=0.3)
+    ax2.legend(fontsize=8)
+
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "fig6_environment_perturbation.png", dpi=300)
+    plt.close(fig)
+
+
+def plot_fig7_tunneling(tun_cu: dict, tun_fs: dict):
+    """圖 7：山本由伸共軌效應（FF vs CU 與 FF vs FS 側面/俯視分離軌跡）。"""
+    setup_matplotlib()
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.8))
+
+    # (a) 垂直視角 (y vs z)：FF vs CU
+    t_ff = tun_cu["traj_a"]
+    t_cu = tun_cu["traj_b"]
+    ax1.plot(t_ff[:, 2], t_ff[:, 3] * 100, color=PITCH_COLORS["FF"], lw=2.2, label="四縫線 FF")
+    ax1.plot(t_cu[:, 2], t_cu[:, 3] * 100, color=PITCH_COLORS["CU"], lw=2.2, label="曲球 CU")
+    ax1.axvline(Y_DECISION, color="gray", ls="--", label=f"決策點 y={Y_DECISION:.2f} m")
+    ax1.invert_xaxis()
+    ax1.set_xlabel("距本壘距離 y (m，左為投手→右為本壘)")
+    ax1.set_ylabel("垂直高度 z (cm)")
+    ax1.set_title(f"(a) 山本 FF vs. CU 垂直共軌\n決策點差 {tun_cu['dist_decision_cm']:.1f} cm → 本壘差 {tun_cu['dist_plate_cm']:.1f} cm")
+    ax1.grid(alpha=0.3)
+    ax1.legend(fontsize=8)
+
+    # (b) 水平視角 (y vs x)：FF vs FS
+    t_ff2 = tun_fs["traj_a"]
+    t_fs = tun_fs["traj_b"]
+    ax2.plot(t_ff2[:, 2], t_ff2[:, 1] * 100, color=PITCH_COLORS["FF"], lw=2.2, label="四縫線 FF")
+    ax2.plot(t_fs[:, 2], t_fs[:, 1] * 100, color=PITCH_COLORS["FS"], lw=2.2, label="指叉球 FS")
+    ax2.axvline(Y_DECISION, color="gray", ls="--", label=f"決策點 y={Y_DECISION:.2f} m")
+    ax2.invert_xaxis()
+    ax2.set_xlabel("距本壘距離 y (m，左為投手→右為本壘)")
+    ax2.set_ylabel("水平座標 x (cm)")
+    ax2.set_title(f"(b) 山本 FF vs. FS 水平共軌\n決策點差 {tun_fs['dist_decision_cm']:.1f} cm → 本壘差 {tun_fs['dist_plate_cm']:.1f} cm")
+    ax2.grid(alpha=0.3)
+    ax2.legend(fontsize=8)
+
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "fig7_yamamoto_tunneling.png", dpi=300)
+    plt.close(fig)

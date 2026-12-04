@@ -1,24 +1,180 @@
 """實驗 1：旋轉效率 η 反推與 Sweeper 對決；實驗 2：環境干擾（空氣密度、風速）。"""
 
+import numpy as np
+import pandas as pd
+from scipy.optimize import minimize_scalar
 
-def baseline_errors(df):
-    """基準驗證：全部逐球模擬，回傳各投手各球種的 MAE / RMSE（cm）。"""
-    raise NotImplementedError
+from src.physics_core import (
+    RHO_COORS,
+    RHO_STANDARD,
+    RHO_SUMMER,
+    Environment,
+    simulate_pitch,
+    spin_axis_to_vector,
+)
 
 
-def fit_spin_efficiency(df_pitch_type):
+def _row_to_init_state(row: pd.Series) -> np.ndarray:
+    return row[["x0", "y0", "z0", "vx0", "vy0", "vz0"]].to_numpy(dtype=float)
+
+
+def simulate_dataframe(df: pd.DataFrame, env: Environment | None = None, efficiency: float = 1.0) -> pd.DataFrame:
+    """對 DataFrame 中每一球執行 3D 模擬，回傳含模擬結果與誤差欄位的 DataFrame。"""
+    if env is None:
+        env = Environment(rho=RHO_SUMMER)
+
+    records = []
+    for _, row in df.iterrows():
+        s0 = _row_to_init_state(row)
+        omega = spin_axis_to_vector(row["spin_axis_deg"], row["spin_rad_s"], efficiency=efficiency)
+        res = simulate_pitch(s0, omega, env=env, compute_pfx=True)
+        records.append({
+            "pitcher": row["pitcher"],
+            "pitch_type": row["pitch_type"],
+            "sim_plate_x_m": res["plate_x"],
+            "sim_plate_z_m": res["plate_z"],
+            "sim_pfx_x_m": res["pfx_x"],
+            "sim_pfx_z_m": res["pfx_z"],
+            "flight_time_s": res["flight_time"],
+            "err_plate_x_cm": (res["plate_x"] - row["plate_x_m"]) * 100.0,
+            "err_plate_z_cm": (res["plate_z"] - row["plate_z_m"]) * 100.0,
+            "err_pfx_x_cm": (res["pfx_x"] - row["pfx_x_m"]) * 100.0,
+            "err_pfx_z_cm": (res["pfx_z"] - row["pfx_z_m"]) * 100.0,
+        })
+    return pd.DataFrame(records)
+
+
+def baseline_errors(df: pd.DataFrame, env: Environment | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """基準驗證：排除 COL 主場，全部逐球模擬，回傳 (摘要誤差表, 逐球結果)。"""
+    clean_df = df[df["home_team"] != "COL"].reset_index(drop=True)
+    sim_df = simulate_dataframe(clean_df, env=env, efficiency=1.0)
+
+    sim_df["err_plate_dist_cm"] = np.hypot(sim_df["err_plate_x_cm"], sim_df["err_plate_z_cm"])
+    sim_df["err_pfx_dist_cm"] = np.hypot(sim_df["err_pfx_x_cm"], sim_df["err_pfx_z_cm"])
+
+    summary_rows = []
+    for (pitcher, pt), grp in sim_df.groupby(["pitcher", "pitch_type"]):
+        summary_rows.append({
+            "pitcher": pitcher,
+            "pitch_type": pt,
+            "N": len(grp),
+            "plate_x_MAE_cm": grp["err_plate_x_cm"].abs().mean(),
+            "plate_z_MAE_cm": grp["err_plate_z_cm"].abs().mean(),
+            "plate_RMSE_cm": np.sqrt((grp["err_plate_dist_cm"] ** 2).mean()),
+            "pfx_x_MAE_cm": grp["err_pfx_x_cm"].abs().mean(),
+            "pfx_z_MAE_cm": grp["err_pfx_z_cm"].abs().mean(),
+            "pfx_RMSE_cm": np.sqrt((grp["err_pfx_dist_cm"] ** 2).mean()),
+        })
+
+    summary = pd.DataFrame(summary_rows).sort_values(["pitcher", "N"], ascending=[True, False]).reset_index(drop=True)
+    return summary, sim_df
+
+
+def fit_spin_efficiency(df_pitch_type: pd.DataFrame, env: Environment | None = None, max_sample: int = 80) -> dict:
     """以 scipy.optimize.minimize_scalar 在 η ∈ [0, 1] 反推最佳有效轉速比。
 
-    結果須與 Baseball Savant 官方 Active Spin 對照；η 數值相依於所採 C_L(S) 公式。
+    為兼顧速度與統計代表性，若樣本數超過 max_sample，採固定隨機種子抽樣。
     """
-    raise NotImplementedError
+    if env is None:
+        env = Environment(rho=RHO_SUMMER)
+
+    sub = df_pitch_type[df_pitch_type["home_team"] != "COL"]
+    if len(sub) > max_sample:
+        sub = sub.sample(n=max_sample, random_state=42)
+    sub = sub.reset_index(drop=True)
+
+    states = sub[["x0", "y0", "z0", "vx0", "vy0", "vz0"]].to_numpy(dtype=float)
+    axes = sub["spin_axis_deg"].to_numpy(dtype=float)
+    spins = sub["spin_rad_s"].to_numpy(dtype=float)
+    real_px = sub["plate_x_m"].to_numpy(dtype=float)
+    real_pz = sub["plate_z_m"].to_numpy(dtype=float)
+
+    def rmse_for_eta(eta: float) -> float:
+        sq_errs = np.empty(len(sub), dtype=float)
+        for i in range(len(sub)):
+            omega = spin_axis_to_vector(axes[i], spins[i], efficiency=eta)
+            res = simulate_pitch(states[i], omega, env=env, compute_pfx=False)
+            dx = (res["plate_x"] - real_px[i]) * 100.0
+            dz = (res["plate_z"] - real_pz[i]) * 100.0
+            sq_errs[i] = dx * dx + dz * dz
+        return float(np.sqrt(sq_errs.mean()))
+
+    rmse_eta1 = rmse_for_eta(1.0)
+    opt = minimize_scalar(rmse_for_eta, bounds=(0.0, 1.0), method="bounded", options={"xatol": 1e-3})
+    return {
+        "eta_opt": float(opt.x),
+        "rmse_eta1_cm": rmse_eta1,
+        "rmse_opt_cm": float(opt.fun),
+        "n_eval": len(sub),
+    }
 
 
-def sweeper_comparison(df):
-    """大谷翔平 vs. 鄧愷威 Sweeper：拆解轉速、旋轉軸、η 對橫移的貢獻。"""
-    raise NotImplementedError
+def sweeper_comparison(df: pd.DataFrame, env: Environment | None = None) -> pd.DataFrame:
+    """大谷翔平 vs. 鄧愷威 Sweeper：拆解初速、轉速、旋轉軸、η 與 SSW 垂直殘差。"""
+    if env is None:
+        env = Environment(rho=RHO_SUMMER)
+
+    rows = []
+    for pitcher in ["ohtani", "teng"]:
+        sub = df[(df["pitcher"] == pitcher) & (df["pitch_type"] == "ST") & (df["home_team"] != "COL")]
+        med = sub.median(numeric_only=True)
+        fit_res = fit_spin_efficiency(sub, env=env)
+
+        s0 = med[["x0", "y0", "z0", "vx0", "vy0", "vz0"]].to_numpy(dtype=float)
+        omega_1 = spin_axis_to_vector(med["spin_axis_deg"], med["spin_rad_s"], efficiency=1.0)
+        omega_opt = spin_axis_to_vector(med["spin_axis_deg"], med["spin_rad_s"], efficiency=fit_res["eta_opt"])
+        res_1 = simulate_pitch(s0, omega_1, env=env, compute_pfx=True)
+        res_opt = simulate_pitch(s0, omega_opt, env=env, compute_pfx=True)
+
+        rows.append({
+            "pitcher": pitcher,
+            "N": len(sub),
+            "v0_m_s": float(np.linalg.norm(s0[3:6])),
+            "spin_rpm": float(med["spin_rad_s"] * 60.0 / (2.0 * np.pi)),
+            "spin_axis_deg": float(med["spin_axis_deg"]),
+            "real_pfx_x_cm": float(med["pfx_x_m"] * 100.0),
+            "real_pfx_z_cm": float(med["pfx_z_m"] * 100.0),
+            "sim_pfx_x_eta1_cm": res_1["pfx_x"] * 100.0,
+            "sim_pfx_z_eta1_cm": res_1["pfx_z"] * 100.0,
+            "eta_opt": fit_res["eta_opt"],
+            "sim_pfx_x_opt_cm": res_opt["pfx_x"] * 100.0,
+            "sim_pfx_z_opt_cm": res_opt["pfx_z"] * 100.0,
+            "ssw_z_gap_cm": float(med["pfx_z_m"] * 100.0) - res_opt["pfx_z"] * 100.0,
+        })
+    return pd.DataFrame(rows)
 
 
-def environment_scan(rep_pitches):
+def environment_scan(rep_pitches: dict[str, pd.Series]) -> pd.DataFrame:
     """以代表球比較 ρ = 1.225 / 1.17 / 1.01，以及順、逆、側風 5、10 m/s 下的進壘點偏移。"""
-    raise NotImplementedError
+    scenarios = [
+        ("海平面標準 (1.225)", Environment(rho=RHO_STANDARD)),
+        ("海平面夏季 (1.170)", Environment(rho=RHO_SUMMER)),
+        ("Coors Field (1.010)", Environment(rho=RHO_COORS)),
+        ("順風 5 m/s", Environment(rho=RHO_SUMMER, wind=np.array([0.0, -5.0, 0.0]))),
+        ("順風 10 m/s", Environment(rho=RHO_SUMMER, wind=np.array([0.0, -10.0, 0.0]))),
+        ("逆風 5 m/s", Environment(rho=RHO_SUMMER, wind=np.array([0.0, +5.0, 0.0]))),
+        ("逆風 10 m/s", Environment(rho=RHO_SUMMER, wind=np.array([0.0, +10.0, 0.0]))),
+        ("側風(+x) 5 m/s", Environment(rho=RHO_SUMMER, wind=np.array([+5.0, 0.0, 0.0]))),
+        ("側風(+x) 10 m/s", Environment(rho=RHO_SUMMER, wind=np.array([+10.0, 0.0, 0.0]))),
+    ]
+
+    records = []
+    for label, row in rep_pitches.items():
+        s0 = row[["x0", "y0", "z0", "vx0", "vy0", "vz0"]].to_numpy(dtype=float)
+        omega = spin_axis_to_vector(row["spin_axis_deg"], row["spin_rad_s"], efficiency=1.0)
+        base = simulate_pitch(s0, omega, env=Environment(rho=RHO_SUMMER), compute_pfx=True)
+
+        for sc_name, env in scenarios:
+            res = simulate_pitch(s0, omega, env=env, compute_pfx=True)
+            records.append({
+                "pitch_label": label,
+                "scenario": sc_name,
+                "plate_x_cm": res["plate_x"] * 100.0,
+                "plate_z_cm": res["plate_z"] * 100.0,
+                "delta_x_cm": (res["plate_x"] - base["plate_x"]) * 100.0,
+                "delta_z_cm": (res["plate_z"] - base["plate_z"]) * 100.0,
+                "pfx_x_cm": res["pfx_x"] * 100.0,
+                "pfx_z_cm": res["pfx_z"] * 100.0,
+                "flight_time_ms": res["flight_time"] * 1000.0,
+            })
+    return pd.DataFrame(records)
