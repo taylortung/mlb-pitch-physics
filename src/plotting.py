@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from matplotlib.ticker import FuncFormatter
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -47,7 +48,7 @@ PITCHER_NAMES_ZH = {
 def setup_matplotlib():
     """設定中文字型、負號顯示與統一視覺風格。"""
     plt.rcParams["font.sans-serif"] = ["Microsoft JhengHei", "PingFang TC", "DejaVu Sans"]
-    plt.rcParams["mathtext.fontset"] = "stixsans"
+    plt.rcParams["mathtext.fontset"] = "dejavusans"
     plt.rcParams["axes.unicode_minus"] = False
     plt.rcParams["figure.dpi"] = 150
     plt.rcParams["savefig.dpi"] = 300
@@ -97,6 +98,9 @@ def plot_fig1_numerical_validation():
     ax2.loglog(dts, errs_euler, "s--", color="#1F77B4", label="Explicit Euler ($\\sim O(\\Delta t)$)")
     ax2.loglog(dts, errs_rk4, "o-", color="#B22222", label="RK4 ($\\sim O(\\Delta t^4)$)")
     ax2.axvline(1e-3, color="gray", ls=":", label="選用步長 $\\Delta t=10^{-3}$ s")
+    pow_fmt = FuncFormatter(lambda v, _: f"$10^{{{int(round(np.log10(v)))}}}$" if v > 0 else "")
+    ax2.xaxis.set_major_formatter(pow_fmt)
+    ax2.yaxis.set_major_formatter(pow_fmt)
     ax2.set_xlabel("時間步長 $\\Delta t$ (s)")
     ax2.set_ylabel("速度絕對誤差 $|v_{num} - v_{exact}|$ (m/s)")
     ax2.set_title("(b) 數值積分收斂階數比較")
