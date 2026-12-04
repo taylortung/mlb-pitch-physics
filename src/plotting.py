@@ -203,31 +203,94 @@ def plot_fig3_yamamoto_3d(df: pd.DataFrame):
     plt.close(fig)
 
 
-def plot_fig4_sweeper_comparison(sw_df: pd.DataFrame):
-    """圖 4：大谷翔平 vs. 鄧愷威 Sweeper 實測與純馬格努斯模擬對比。"""
+def plot_fig4_sweeper_comparison(sw_df: pd.DataFrame, df: pd.DataFrame | None = None):
+    """圖 4：大谷翔平 vs. 鄧愷威 Sweeper 二階段物理拆解（Gyro Spin + SSW）與指標對比。"""
     setup_matplotlib()
-    fig, ax = plt.subplots(figsize=(7.5, 5.5))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.4), gridspec_kw={"width_ratios": [1.25, 1.0]})
 
+    # 左圖 (a)：二階段物理拆解路徑 (η=1 -> η_opt -> 實測)
+    palette = {"ohtani": "#D95F02", "teng": "#1B9E77"}
     markers = {"ohtani": "o", "teng": "s"}
+
+    if df is not None:
+        for p in ["ohtani", "teng"]:
+            sub = df[(df["pitcher"] == p) & (df["pitch_type"] == "ST") & (df["home_team"] != "COL")]
+            ax1.scatter(
+                sub["pfx_x_m"] * 100.0, sub["pfx_z_m"] * 100.0,
+                s=12, alpha=0.18, color=palette[p], zorder=1,
+            )
+
     for _, r in sw_df.iterrows():
         p = r["pitcher"]
         name = PITCHER_NAMES_ZH[p]
+        c = palette[p]
         m = markers[p]
-        ax.scatter(r["real_pfx_x_cm"], r["real_pfx_z_cm"], s=140, marker=m, color="#FF7F0E", edgecolor="k",
-                   label=f"{name} 實測 ({r['spin_rpm']:.0f} rpm, {r['spin_axis_deg']:.0f}°)")
-        ax.scatter(r["sim_pfx_x_eta1_cm"], r["sim_pfx_z_eta1_cm"], s=140, marker=m, facecolors="none", edgecolor="#B22222", lw=2,
-                   label=f"{name} 純馬格努斯 (η=1)")
-        ax.annotate("", xy=(r["real_pfx_x_cm"], r["real_pfx_z_cm"]),
-                    xytext=(r["sim_pfx_x_eta1_cm"], r["sim_pfx_z_eta1_cm"]),
-                    arrowprops=dict(arrowstyle="->", color="gray", ls="--", lw=1.2))
 
-    ax.axhline(0, color="gray", lw=0.8, ls=":")
-    ax.axvline(0, color="gray", lw=0.8, ls=":")
-    ax.set_xlabel("水平位移 pfx_x (cm)")
-    ax.set_ylabel("誘導垂直位移 pfx_z (cm)")
-    ax.set_title("大谷翔平 vs. 鄧愷威 Sweeper：實測與純馬格努斯理論對比（箭頭顯示 SSW 垂直升力落差）")
-    ax.grid(alpha=0.3)
-    ax.legend(fontsize=8.5)
+        # 三個階段座標
+        x1, z1 = r["sim_pfx_x_eta1_cm"], r["sim_pfx_z_eta1_cm"]
+        x2, z2 = r["sim_pfx_x_opt_cm"], r["sim_pfx_z_opt_cm"]
+        xr, zr = r["real_pfx_x_cm"], r["real_pfx_z_cm"]
+
+        ax1.scatter(x1, z1, s=110, marker=m, facecolors="white", edgecolor=c, lw=2, zorder=4)
+        ax1.scatter(x2, z2, s=110, marker=m, color=c, alpha=0.5, edgecolor="k", lw=1.2, zorder=4)
+        ax1.scatter(xr, zr, s=140, marker=m, color=c, edgecolor="k", lw=1.5, zorder=5,
+                    label=f"{name} ({r['spin_rpm']:.0f} rpm, {r['spin_axis_deg']:.0f}°)")
+
+        # 階段 1 箭頭：Gyro Spin 修正 (η=1 -> η_opt)
+        ax1.annotate("", xy=(x2, z2), xytext=(x1, z1),
+                     arrowprops=dict(arrowstyle="->", color=c, ls="--", lw=1.8, shrinkA=6, shrinkB=6))
+        # 階段 2 箭頭：SSW 額外位移 (η_opt -> 實測)
+        ax1.annotate("", xy=(xr, zr), xytext=(x2, z2),
+                     arrowprops=dict(arrowstyle="->", color=c, ls="-", lw=2.2, shrinkA=6, shrinkB=6))
+
+    # 加上階段圖例與文字註記
+    ax1.scatter([], [], s=90, marker="o", facecolors="white", edgecolor="gray", lw=2, label="① 純馬格努斯 ($\\eta=1$)")
+    ax1.scatter([], [], s=90, marker="o", color="gray", alpha=0.5, edgecolor="k", lw=1, label="② 修正 Gyro Spin ($\\eta \\approx 0.34$)")
+    ax1.scatter([], [], s=110, marker="o", color="gray", edgecolor="k", lw=1.5, label="③ 2026 Statcast 實測")
+
+    ax1.text(47.0, -17.0, "① 扣除螺旋自轉\n(Gyro Spin)", fontsize=8.5, ha="center", color="#444444",
+             bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="lightgray", alpha=0.9))
+    ax1.text(27.0, -3.5, "② 非馬格努斯升力\n(SSW +21.7~23.5 cm)", fontsize=8.5, ha="center", color="#B22222",
+             bbox=dict(boxstyle="round,pad=0.25", fc="#FFF5F5", ec="#E0A0A0", alpha=0.9))
+
+    ax1.axhline(0, color="gray", lw=0.9, ls=":")
+    ax1.set_xlim(18, 60)
+    ax1.set_ylim(-38, 22)
+    ax1.set_xlabel("水平位移 pfx_x (cm)")
+    ax1.set_ylabel("誘導垂直位移 pfx_z (cm)")
+    ax1.set_title("(a) Sweeper 二階段物理拆解路徑")
+    ax1.grid(alpha=0.25)
+    ax1.legend(loc="lower left", fontsize=7.8, frameon=True)
+
+    # 右圖 (b)：大谷 vs. 鄧愷威核心位移指標並排長條圖
+    metrics = ["實測水平\npfx_x", "實測垂直\npfx_z", "馬格努斯垂直\n(η_opt 預測)", "SSW 垂直\n升力落差"]
+    o_row = sw_df[sw_df["pitcher"] == "ohtani"].iloc[0]
+    t_row = sw_df[sw_df["pitcher"] == "teng"].iloc[0]
+    o_vals = [o_row["real_pfx_x_cm"], o_row["real_pfx_z_cm"], o_row["sim_pfx_z_opt_cm"], o_row["ssw_z_gap_cm"]]
+    t_vals = [t_row["real_pfx_x_cm"], t_row["real_pfx_z_cm"], t_row["sim_pfx_z_opt_cm"], t_row["ssw_z_gap_cm"]]
+
+    x = np.arange(len(metrics))
+    w = 0.35
+    b1 = ax2.bar(x - w / 2, o_vals, width=w, color=palette["ohtani"], alpha=0.9, label="大谷翔平 ST")
+    b2 = ax2.bar(x + w / 2, t_vals, width=w, color=palette["teng"], alpha=0.9, label="鄧愷威 ST")
+
+    for bars in (b1, b2):
+        for bar in bars:
+            h = bar.get_height()
+            va = "bottom" if h >= 0 else "top"
+            offset = 0.8 if h >= 0 else -0.8
+            ax2.text(bar.get_x() + bar.get_width() / 2, h + offset, f"{h:+.1f}",
+                     ha="center", va=va, fontsize=8.5, fontweight="bold")
+
+    ax2.axhline(0, color="black", lw=0.9)
+    ax2.set_xticks(x)
+    ax2.set_xticklabels(metrics, fontsize=8.8)
+    ax2.set_ylim(-26, 46)
+    ax2.set_ylabel("位移量 (cm)")
+    ax2.set_title("(b) 大谷 vs. 鄧愷威 Sweeper 量化對比")
+    ax2.grid(axis="y", alpha=0.3)
+    ax2.legend(loc="upper right", fontsize=8.5)
+
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig4_sweeper_comparison.png", dpi=300)
     plt.close(fig)

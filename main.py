@@ -66,7 +66,7 @@ def main():
 
     sw_df = sweeper_comparison(df)
     sw_df.to_csv(PROCESSED_DIR / "exp1_sweeper_comparison.csv", index=False)
-    plot_fig4_sweeper_comparison(sw_df)
+    plot_fig4_sweeper_comparison(sw_df, df=df)
     print("\n=== 實驗 1：大谷 vs. 鄧愷威 Sweeper 拆解 ===")
     print(sw_df.to_string(index=False))
 
