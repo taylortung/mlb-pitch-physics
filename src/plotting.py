@@ -299,25 +299,38 @@ def plot_fig4_sweeper_comparison(sw_df: pd.DataFrame, df: pd.DataFrame | None = 
 def plot_fig5_spin_efficiency(eta_df: pd.DataFrame):
     """圖 5：各球種最佳等效旋轉效率 η 與 RMSE 改善對比。"""
     setup_matplotlib()
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.8))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.0))
 
-    labels = [f"{PITCHER_NAMES_ZH[r['pitcher']]}\n{r['pitch_type']}" for _, r in eta_df.iterrows()]
+    short_names = {
+        "yamamoto": "山本",
+        "ohtani": "大谷",
+        "teng": "鄧愷威",
+        "misiorowski": "Misior.",
+    }
+    labels = [f"{short_names[r['pitcher']]}\n{r['pitch_type']}" for _, r in eta_df.iterrows()]
     x = np.arange(len(labels))
     colors = [PITCH_COLORS.get(r["pitch_type"], "#555555") for _, r in eta_df.iterrows()]
 
-    ax1.bar(x, eta_df["eta_opt"] * 100.0, color=colors, alpha=0.85)
+    bars1 = ax1.bar(x, eta_df["eta_opt"] * 100.0, color=colors, alpha=0.88)
+    for b in bars1:
+        h = b.get_height()
+        ax1.text(b.get_x() + b.get_width() / 2, h + 1.5, f"{h:.0f}%", ha="center", va="bottom", fontsize=8, fontweight="bold")
     ax1.set_xticks(x)
-    ax1.set_xticklabels(labels, fontsize=8)
-    ax1.set_ylim(0, 110)
-    ax1.set_ylabel("反推等效旋轉效率 η (%)")
+    ax1.set_xticklabels(labels, fontsize=8.5)
+    ax1.set_ylim(0, 105)
+    ax1.set_ylabel("反推等效旋轉效率 $\\eta$ (%)")
     ax1.set_title("(a) 各代表球種最佳等效旋轉效率")
     ax1.grid(axis="y", alpha=0.3)
 
-    w = 0.36
-    ax2.bar(x - w / 2, eta_df["rmse_eta1_cm"], width=w, color="#888888", label="基準模型 (η = 1)")
-    ax2.bar(x + w / 2, eta_df["rmse_opt_cm"], width=w, color="#B22222", label="最佳化 η 後")
+    w = 0.38
+    ax2.bar(x - w / 2, eta_df["rmse_eta1_cm"], width=w, color="#888888", label="基準模型 ($\\eta = 1$)")
+    bars2 = ax2.bar(x + w / 2, eta_df["rmse_opt_cm"], width=w, color="#B22222", label="最佳化 $\\eta$ 後")
+    for b in bars2:
+        h = b.get_height()
+        ax2.text(b.get_x() + b.get_width() / 2, h + 0.6, f"{h:.1f}", ha="center", va="bottom", fontsize=7.5, color="#B22222", fontweight="bold")
     ax2.set_xticks(x)
-    ax2.set_xticklabels(labels, fontsize=8)
+    ax2.set_xticklabels(labels, fontsize=8.5)
+    ax2.set_ylim(0, 48)
     ax2.set_ylabel("進壘點 RMSE (cm)")
     ax2.set_title("(b) 導入等效旋轉效率前後誤差比較")
     ax2.grid(axis="y", alpha=0.3)
