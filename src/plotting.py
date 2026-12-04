@@ -186,7 +186,7 @@ def plot_fig3_yamamoto_3d(df: pd.DataFrame):
     ax3d.set_xlabel("x (m，+x 朝一壘)")
     ax3d.set_ylabel("y (m，往投手方向)")
     ax3d.set_zlabel("z (m，高度)")
-    ax3d.set_title("(a) 山本由伸各球種 3D 模擬軌跡")
+    ax3d.set_title("(a) 山本由伸中位數代表球 3D 模擬軌跡")
     ax3d.legend(loc="upper left", fontsize=8.5)
 
     # 畫示意好球帶框（寬度約 43.2 cm，高度約 46~107 cm）
@@ -194,7 +194,7 @@ def plot_fig3_yamamoto_3d(df: pd.DataFrame):
     ax2d.set_xlim(-28, 28)
     ax2d.set_xlabel("plate_x (cm，捕手視角 +x 朝一壘)")
     ax2d.set_ylabel("plate_z (cm，離地高度)")
-    ax2d.set_title("(b) 代表球進壘點：基準模擬 (○) vs. 實測 (×)")
+    ax2d.set_title("(b) 中位數代表球進壘點：基準模擬 (○) vs. 實測 (×)")
     ax2d.grid(alpha=0.3)
     ax2d.legend(loc="upper left", bbox_to_anchor=(1.02, 1.0), fontsize=8, frameon=True)
 
