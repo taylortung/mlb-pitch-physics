@@ -20,6 +20,7 @@ from src.physics_core import (
     spin_axis_to_vector,
     step_euler,
     step_rk4,
+    verify_analytic_limits,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,13 +56,14 @@ def setup_matplotlib():
 
 
 def plot_fig1_numerical_validation():
-    """圖 1：純阻力解析解驗證與 Euler vs. RK4 步長收斂對數圖。"""
+    """圖 1：雙重解析解極限驗證與 Euler vs. RK4 步長收斂對數圖（含 3D 速球）。"""
     setup_matplotlib()
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     env = Environment(rho=RHO_SUMMER, use_magnus=False, use_gravity=False)
     v0 = 42.0
+    lim = verify_analytic_limits()
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.5))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.2, 4.8))
 
     # 左圖：速度衰減解析解 vs RK4
     t_dense = np.linspace(0, 0.5, 200)
@@ -76,36 +78,60 @@ def plot_fig1_numerical_validation():
 
     ax1.plot(t_dense, v_exact, "k-", lw=2, label="解析解 $v(t)=v_0/(1+kv_0 t)$")
     ax1.plot(ts_rk4, vs_rk4, "o", color="#B22222", ms=4, label="RK4 數值解 ($\\Delta t=0.02$ s)")
+    ax1.text(
+        0.03, 0.06,
+        f"驗證 A（無阻力拋體, $\\Delta t=10^{{-3}}$ s）：\n進壘誤差 = {lim['proj_err_norm_m']:.2e} m (< $10^{{-10}}$ m)",
+        transform=ax1.transAxes, fontsize=8.2, va="bottom",
+        bbox=dict(boxstyle="round,pad=0.3", fc="#F7F9FC", ec="#B0C4DE", alpha=0.92),
+    )
     ax1.set_xlabel("時間 t (s)")
     ax1.set_ylabel("速度 v (m/s)")
-    ax1.set_title("(a) 純空氣阻力水平運動驗證")
+    ax1.set_title("(a) 純空氣阻力水平運動與無阻力極限驗證")
     ax1.grid(alpha=0.3)
-    ax1.legend()
+    ax1.legend(loc="upper right", fontsize=8.5)
 
-    # 右圖：雙對數收斂圖 (t=0.4 s)
-    dts = [1e-1, 1e-2, 1e-3, 1e-4]
-    errs_euler, errs_rk4 = [], []
+    # 右圖：雙對數收斂圖（純阻力 1D + 完整 3D 四縫線速球）
+    dts_1d = [0.2, 0.1, 0.05, 0.02, 0.01, 5e-3, 1e-3, 1e-4]
+    errs_euler_1d, errs_rk4_1d = [], []
     _, v_ref = analytic_drag_only(0.4, v0, env)
-    for dt in dts:
+    for dt in dts_1d:
         steps = int(round(0.4 / dt))
-        for m, lst in [("euler", errs_euler), ("rk4", errs_rk4)]:
+        for m, lst in [("euler", errs_euler_1d), ("rk4", errs_rk4_1d)]:
             stepper = step_rk4 if m == "rk4" else step_euler
             st = np.array([0.0, 0.0, 0.0, 0.0, v0, 0.0])
             for i in range(steps):
                 st = stepper(derivatives, i * dt, st, dt, np.zeros(3), env)
             lst.append(max(abs(st[4] - v_ref), 1e-15))
 
-    ax2.loglog(dts, errs_euler, "s--", color="#1F77B4", label="Explicit Euler ($\\sim O(\\Delta t)$)")
-    ax2.loglog(dts, errs_rk4, "o-", color="#B22222", label="RK4 ($\\sim O(\\Delta t^4)$)")
+    ax2.loglog(dts_1d, errs_euler_1d, "s--", color="#1F77B4", ms=4.5,
+               label=f"純阻力 Euler (斜率 {lim['drag_slope_euler']:.2f})")
+    ax2.loglog(dts_1d, errs_rk4_1d, "o-", color="#B22222", ms=4.5,
+               label=f"純阻力 RK4 (斜率 {lim['drag_slope_rk4']:.2f})")
+
+    # 3D 完整速球收斂曲線
+    ax2.loglog(lim["ff3d_dts"], lim["ff3d_errs_euler"], "^:", color="#2CA02C", ms=4.5,
+               label=f"3D 速球 Euler (斜率 {lim['ff3d_slope_euler']:.2f})")
+    ax2.loglog(lim["ff3d_dts"], lim["ff3d_errs_rk4"], "D-", color="#FF7F0E", ms=4.5,
+               label=f"3D 速球 RK4 (斜率 {lim['ff3d_slope_rk4']:.2f})")
+
+    # 理論斜率參考虛線 O(dt) 與 O(dt^4)
+    dt_ref = np.array([1e-3, 0.2])
+    ax2.loglog(dt_ref, 0.9 * dt_ref, color="#777777", ls="--", lw=1.0, alpha=0.6, label="$O(\\Delta t)$ / $O(\\Delta t^4)$ 參考斜率")
+    ax2.loglog(dt_ref, 3e-4 * (dt_ref ** 4), color="#777777", ls="--", lw=1.0, alpha=0.6)
+
+    ax2.axhline(1e-14, color="#999999", ls="-.", lw=0.9, alpha=0.7)
+    ax2.text(1.1e-4, 2.2e-15, "float64 浮點捨入下限 (~$10^{-14}$)", fontsize=7.5, color="#666666", ha="left", va="bottom")
     ax2.axvline(1e-3, color="gray", ls=":", label="選用步長 $\\Delta t=10^{-3}$ s")
+
     pow_fmt = FuncFormatter(lambda v, _: f"$10^{{{int(round(np.log10(v)))}}}$" if v > 0 else "")
     ax2.xaxis.set_major_formatter(pow_fmt)
     ax2.yaxis.set_major_formatter(pow_fmt)
+    ax2.set_ylim(3e-16, 2.0)
     ax2.set_xlabel("時間步長 $\\Delta t$ (s)")
-    ax2.set_ylabel("速度絕對誤差 $|v_{num} - v_{exact}|$ (m/s)")
-    ax2.set_title("(b) 數值積分收斂階數比較")
+    ax2.set_ylabel("數值誤差（速度 m/s 或進壘點 m）")
+    ax2.set_title("(b) Euler vs. RK4 步長收斂階數比較")
     ax2.grid(True, which="both", alpha=0.25)
-    ax2.legend()
+    ax2.legend(loc="lower right", fontsize=7.4, frameon=True)
 
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig1_numerical_validation.png", dpi=300)
@@ -176,7 +202,7 @@ def plot_fig3_yamamoto_3d(df: pd.DataFrame):
 
     rel_mean = np.mean(rel_pts, axis=0)
     ax3d.scatter([rel_mean[0]], [rel_mean[1]], [rel_mean[2]], color="black", marker="*", s=140, zorder=5)
-    ax3d.text(rel_mean[0], rel_mean[1], rel_mean[2] + 0.10, "投手放球點\n($y \\approx 16.6$ m)", fontsize=8.5, ha="center", fontweight="bold")
+    ax3d.text(rel_mean[0], rel_mean[1], rel_mean[2] + 0.10, f"投手放球點\n($y \\approx {rel_mean[1]:.1f}$ m)", fontsize=8.5, ha="center", fontweight="bold")
 
     # 本壘板／捕手位置標示
     ax3d.plot([-0.216, 0.216, 0.216, -0.216, -0.216], [Y_PLATE]*5, [0.46, 0.46, 1.07, 1.07, 0.46], "k--", lw=1.1, alpha=0.6)
@@ -243,14 +269,17 @@ def plot_fig4_sweeper_comparison(sw_df: pd.DataFrame, df: pd.DataFrame | None = 
         ax1.annotate("", xy=(xr, zr), xytext=(x2, z2),
                      arrowprops=dict(arrowstyle="->", color=c, ls="-", lw=2.2, shrinkA=6, shrinkB=6))
 
-    # 加上階段圖例與文字註記
+    # 加上階段圖例與動態文字註記
+    eta_mean = float(sw_df["eta_opt"].mean())
+    ssw_min = float(sw_df["ssw_z_gap_cm"].min())
+    ssw_max = float(sw_df["ssw_z_gap_cm"].max())
     ax1.scatter([], [], s=90, marker="o", facecolors="white", edgecolor="gray", lw=2, label="① 純馬格努斯 ($\\eta=1$)")
-    ax1.scatter([], [], s=90, marker="o", color="gray", alpha=0.5, edgecolor="k", lw=1, label="② 修正 Gyro Spin ($\\eta \\approx 0.34$)")
+    ax1.scatter([], [], s=90, marker="o", color="gray", alpha=0.5, edgecolor="k", lw=1, label=f"② 修正 Gyro Spin ($\\eta \\approx {eta_mean:.2f}$)")
     ax1.scatter([], [], s=110, marker="o", color="gray", edgecolor="k", lw=1.5, label="③ 2026 Statcast 實測")
 
     ax1.text(47.0, -17.0, "① 扣除螺旋自轉\n(Gyro Spin)", fontsize=8.5, ha="center", color="#444444",
              bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="lightgray", alpha=0.9))
-    ax1.text(27.0, -3.5, "② 非馬格努斯升力\n(SSW +21.7~23.5 cm)", fontsize=8.5, ha="center", color="#B22222",
+    ax1.text(27.0, -3.5, f"② 非馬格努斯升力\n(SSW +{ssw_min:.1f}~{ssw_max:.1f} cm)", fontsize=8.5, ha="center", color="#B22222",
              bbox=dict(boxstyle="round,pad=0.25", fc="#FFF5F5", ec="#E0A0A0", alpha=0.9))
 
     ax1.axhline(0, color="gray", lw=0.9, ls=":")
@@ -416,9 +445,9 @@ def plot_fig6_environment(env_df: pd.DataFrame, coors_real_df: pd.DataFrame | No
 
 
 def plot_fig7_tunneling(tun_cu: dict, tun_fs: dict):
-    """圖 7：山本由伸共軌效應（側面垂直高度對比 vs. 俯視水平共軌）。"""
+    """圖 7：山本由伸共軌效應（FF vs CU 側面、FF vs FS 側面與打者視角三聯圖）。"""
     setup_matplotlib()
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.2))
+    fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(16.8, 5.2))
 
     # (a) 側面視角 (y vs z)：FF vs CU
     t_ff = tun_cu["traj_a"]
@@ -427,57 +456,91 @@ def plot_fig7_tunneling(tun_cu: dict, tun_fs: dict):
     ax1.plot(t_cu[:, 2], t_cu[:, 3] * 100, color=PITCH_COLORS["CU"], lw=2.4, label="曲球 CU (下旋急墜)")
     ax1.axvline(Y_DECISION, color="gray", ls="--", lw=1.2, label=f"決策點 y={Y_DECISION:.2f} m")
 
-    # 標示相同放球點、決策點交會與本壘板分離箭頭
     ax1.scatter([t_ff[0, 2]], [t_ff[0, 3] * 100], color="black", marker="*", s=120, zorder=5)
-    ax1.text(t_ff[0, 2] - 0.3, t_ff[0, 3] * 100 - 11, "相同放球點", fontsize=8.5, fontweight="bold")
-    dec_z = tun_cu["dec_pos_a_m"][1] * 100
-    ax1.scatter([Y_DECISION], [dec_z], color="black", s=50, zorder=5)
-    ax1.annotate(f"決策點重疊\n({tun_cu['dist_decision_cm']:.1f} cm)", xy=(Y_DECISION, dec_z),
-                 xytext=(Y_DECISION + 1.2, dec_z - 22), fontsize=8.5,
-                 arrowprops=dict(arrowstyle="->", color="#444444", lw=1.1))
+    ax1.text(t_ff[0, 2] - 0.3, t_ff[0, 3] * 100 - 11, "相同放球點", fontsize=8.2, fontweight="bold")
+    dec_z_cu = tun_cu["dec_pos_a_m"][1] * 100
+    ax1.scatter([Y_DECISION], [dec_z_cu], color="black", s=45, zorder=5)
+    ax1.annotate(
+        f"決策點重疊\n({tun_cu['dist_decision_cm']:.2f} cm)",
+        xy=(Y_DECISION, dec_z_cu),
+        xytext=(Y_DECISION + 1.4, dec_z_cu - 24),
+        fontsize=8.2,
+        arrowprops=dict(arrowstyle="->", color="#444444", lw=1.1),
+    )
 
     z_ff_end = t_ff[-1, 3] * 100
     z_cu_end = t_cu[-1, 3] * 100
     ax1.annotate("", xy=(Y_PLATE, z_ff_end), xytext=(Y_PLATE, z_cu_end),
                  arrowprops=dict(arrowstyle="<->", color="#B22222", lw=1.8))
-    ax1.text(Y_PLATE + 0.5, (z_ff_end + z_cu_end) / 2,
-             f"本壘垂直差 {abs(z_ff_end - z_cu_end):.1f} cm\n(3D 總距 {tun_cu['dist_plate_cm']:.1f} cm)",
-             fontsize=8.5, color="#B22222", fontweight="bold", ha="right", va="center",
-             bbox=dict(boxstyle="round,pad=0.25", fc="#FFF5F5", ec="#E0A0A0", alpha=0.9))
+    ax1.text(
+        Y_PLATE + 0.55, (z_ff_end + z_cu_end) / 2,
+        f"本壘垂直差 {abs(z_ff_end - z_cu_end):.1f} cm\n(本壘總距 {tun_cu['dist_plate_cm']:.1f} cm)",
+        fontsize=8.2, color="#B22222", fontweight="bold", ha="right", va="center",
+        bbox=dict(boxstyle="round,pad=0.25", fc="#FFF5F5", ec="#E0A0A0", alpha=0.9),
+    )
 
     ax1.invert_xaxis()
     ax1.set_xlabel("距本壘距離 y (m，左為投手 $\\rightarrow$ 右為本壘)")
     ax1.set_ylabel("垂直高度 z (cm，離地高度)")
-    ax1.set_title("(a) 側面視角（上下高度對比）：山本 FF vs. CU")
+    ax1.set_title("(a) 側面視角：山本 FF vs. CU")
     ax1.grid(alpha=0.3)
-    ax1.legend(loc="lower left", fontsize=8.2)
+    ax1.legend(loc="lower left", fontsize=8.0)
 
-    # (b) 俯視圖 (y vs x)：FF vs FS
+    # (b) 側面視角 (y vs z)：FF vs FS（完整呈現指叉球急墜分叉）
     t_ff2 = tun_fs["traj_a"]
     t_fs = tun_fs["traj_b"]
-    ax2.plot(t_ff2[:, 2], t_ff2[:, 1] * 100, color=PITCH_COLORS["FF"], lw=2.4, label="四縫線 FF")
-    ax2.plot(t_fs[:, 2], t_fs[:, 1] * 100, color=PITCH_COLORS["FS"], lw=2.4, label="指叉球 FS")
+    ax2.plot(t_ff2[:, 2], t_ff2[:, 3] * 100, color=PITCH_COLORS["FF"], lw=2.4, label="四縫線 FF")
+    ax2.plot(t_fs[:, 2], t_fs[:, 3] * 100, color=PITCH_COLORS["FS"], lw=2.4, label="指叉球 FS (弱上旋下沉)")
     ax2.axvline(Y_DECISION, color="gray", ls="--", lw=1.2, label=f"決策點 y={Y_DECISION:.2f} m")
 
-    ax2.scatter([t_ff2[0, 2]], [t_ff2[0, 1] * 100], color="black", marker="*", s=120, zorder=5)
-    dec_x = tun_fs["dec_pos_a_m"][0] * 100
-    ax2.scatter([Y_DECISION], [dec_x], color="black", s=50, zorder=5)
-    ax2.text(12.2, -37.0, "決策點前幾乎完全共軌\n(打者視角難以分辨)", fontsize=8.5, ha="center",
-             bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="lightgray", alpha=0.9))
+    ax2.scatter([t_ff2[0, 2]], [t_ff2[0, 3] * 100], color="black", marker="*", s=120, zorder=5)
+    dec_z_fs = tun_fs["dec_pos_a_m"][1] * 100
+    ax2.scatter([Y_DECISION], [dec_z_fs], color="black", s=45, zorder=5)
+    y_mid_pre = 0.5 * (t_ff2[0, 2] + Y_DECISION)
+    z_mid_pre = 0.5 * (t_ff2[0, 3] * 100 + dec_z_fs)
+    ax2.text(
+        y_mid_pre, z_mid_pre - 22.0,
+        f"自然共放球分離倍率 {tun_fs['separation_ratio']:.2f}×\n(剩餘 {tun_fs['remaining_time_b_ms']:.1f} ms 急遽下墜)",
+        fontsize=8.1, ha="center",
+        bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="lightgray", alpha=0.92),
+    )
 
-    x_ff_end = t_ff2[-1, 1] * 100
-    x_fs_end = t_fs[-1, 1] * 100
-    ax2.text(Y_PLATE + 0.5, (x_ff_end + x_fs_end) / 2 - 6.5,
-             f"本壘水平差 {abs(x_ff_end - x_fs_end):.1f} cm\n(3D 總距 {tun_fs['dist_plate_cm']:.1f} cm)",
-             fontsize=8.5, color="#2CA02C", fontweight="bold", ha="right", va="top",
-             bbox=dict(boxstyle="round,pad=0.25", fc="#F3FAF3", ec="#98D098", alpha=0.9))
+    z_ff2_end = t_ff2[-1, 3] * 100
+    z_fs_end = t_fs[-1, 3] * 100
+    ax2.annotate("", xy=(Y_PLATE, z_ff2_end), xytext=(Y_PLATE, z_fs_end),
+                 arrowprops=dict(arrowstyle="<->", color="#2CA02C", lw=1.8))
+    ax2.text(
+        Y_PLATE + 0.55, z_fs_end - 8.5,
+        f"本壘垂直差 {abs(z_ff2_end - z_fs_end):.1f} cm\n(本壘總距 {tun_fs['dist_plate_cm']:.1f} cm)",
+        fontsize=8.2, color="#2CA02C", fontweight="bold", ha="right", va="top",
+        bbox=dict(boxstyle="round,pad=0.25", fc="#F3FAF3", ec="#98D098", alpha=0.92),
+    )
 
+    ax2.set_ylim(ax1.get_ylim())
     ax2.invert_xaxis()
     ax2.set_xlabel("距本壘距離 y (m，左為投手 $\\rightarrow$ 右為本壘)")
-    ax2.set_ylabel("水平左右位置 x (cm，負=三壘側 / 正=一壘側)")
-    ax2.set_title("(b) 俯視圖（左右水平共軌）：山本 FF vs. FS")
+    ax2.set_ylabel("垂直高度 z (cm，離地高度)")
+    ax2.set_title("(b) 側面視角：山本 FF vs. FS")
     ax2.grid(alpha=0.3)
-    ax2.legend(loc="upper left", fontsize=8.2)
+    ax2.legend(loc="lower left", fontsize=8.0)
+
+    # (c) 打者視角 (x vs z)：放球點 -> 決策點 -> 本壘板投影軌跡
+    ax3.plot([-21.6, 21.6, 21.6, -21.6, -21.6], [46, 46, 107, 107, 46], "k--", lw=1.0, alpha=0.55, label="好球帶參考框")
+    for tr, color, lbl in [
+        (t_ff, PITCH_COLORS["FF"], "FF 四縫線"),
+        (t_fs, PITCH_COLORS["FS"], "FS 指叉球"),
+        (t_cu, PITCH_COLORS["CU"], "CU 曲球"),
+    ]:
+        ax3.plot(tr[:, 1] * 100, tr[:, 3] * 100, color=color, lw=2.2, label=lbl)
+        ax3.scatter([tr[-1, 1] * 100], [tr[-1, 3] * 100], color=color, s=55, edgecolor="k", lw=0.9, zorder=5)
+
+    ax3.scatter([t_ff[0, 1] * 100], [t_ff[0, 3] * 100], color="black", marker="*", s=120, zorder=6, label="共用放球點")
+    ax3.scatter([tun_cu["dec_pos_a_m"][0] * 100], [tun_cu["dec_pos_a_m"][1] * 100], color="black", s=50, zorder=6, label="共同決策點")
+    ax3.set_xlabel("水平位置 x (cm，捕手視角 +x 朝一壘)")
+    ax3.set_ylabel("垂直高度 z (cm，離地高度)")
+    ax3.set_title("(c) 打者視角軌跡投影 (x vs. z)")
+    ax3.grid(alpha=0.3)
+    ax3.legend(loc="lower left", fontsize=7.8)
 
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig7_yamamoto_tunneling.png", dpi=300)

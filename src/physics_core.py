@@ -28,7 +28,6 @@ CD_DEFAULT = 0.346                 # 阻力係數（常數一階近似）
 # ---- 關鍵位置（m）----
 FT = 0.3048
 Y_PLATE = 17.0 / 12.0 * FT         # 本壘板前緣，約 0.4318 m
-Y_PFX_START = 40.0 * FT            # pfx 起算點，12.192 m
 Y_DECISION = 23.8 * FT             # 打者決策點，約 7.25 m
 
 
@@ -82,7 +81,7 @@ def derivatives(t: float, state: np.ndarray, omega_vec: np.ndarray, env: Environ
             cross_vec = np.cross(omega_vec, v_hat)
             cross_norm = np.linalg.norm(cross_vec)
             if cross_norm > 0.0:
-                S = BALL_RADIUS * omega_mag / speed
+                S = BALL_RADIUS * cross_norm / speed
                 cl = lift_coefficient(S)
                 acc += coeff * cl * (speed ** 2) * (cross_vec / cross_norm)
 
@@ -103,14 +102,32 @@ def step_rk4(f, t: float, state: np.ndarray, dt: float, *args) -> np.ndarray:
     return state + (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
 
 
-def _interpolate_at_y(t_prev: float, s_prev: np.ndarray, t_next: float, s_next: np.ndarray, y_target: float):
-    """線性插值求出 y = y_target 瞬間的 (t, state)。"""
-    dy = s_prev[1] - s_next[1]
-    alpha = (s_prev[1] - y_target) / dy if dy != 0.0 else 0.0
-    t_interp = t_prev + alpha * (t_next - t_prev)
-    s_interp = s_prev + alpha * (s_next - s_prev)
-    s_interp[1] = y_target
-    return t_interp, s_interp
+def _rk4_step_fast(s, dt_step, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc):
+    """標量加速版 RK4 單步，供主迴圈與本壘板精確落地共用。"""
+    x, y, z, vx, vy, vz = s
+    half_dt = 0.5 * dt_step
+    sixth_dt = dt_step / 6.0
+    k10, k11, k12, k13, k14, k15 = _fast_deriv(s, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc)
+    k20, k21, k22, k23, k24, k25 = _fast_deriv(
+        (x + half_dt * k10, y + half_dt * k11, z + half_dt * k12, vx + half_dt * k13, vy + half_dt * k14, vz + half_dt * k15),
+        ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc,
+    )
+    k30, k31, k32, k33, k34, k35 = _fast_deriv(
+        (x + half_dt * k20, y + half_dt * k21, z + half_dt * k22, vx + half_dt * k23, vy + half_dt * k24, vz + half_dt * k25),
+        ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc,
+    )
+    k40, k41, k42, k43, k44, k45 = _fast_deriv(
+        (x + dt_step * k30, y + dt_step * k31, z + dt_step * k32, vx + dt_step * k33, vy + dt_step * k34, vz + dt_step * k35),
+        ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc,
+    )
+    return (
+        x + sixth_dt * (k10 + 2.0 * k20 + 2.0 * k30 + k40),
+        y + sixth_dt * (k11 + 2.0 * k21 + 2.0 * k31 + k41),
+        z + sixth_dt * (k12 + 2.0 * k22 + 2.0 * k32 + k42),
+        vx + sixth_dt * (k13 + 2.0 * k23 + 2.0 * k33 + k43),
+        vy + sixth_dt * (k14 + 2.0 * k24 + 2.0 * k34 + k44),
+        vz + sixth_dt * (k15 + 2.0 * k25 + 2.0 * k35 + k45),
+    )
 
 
 def _fast_deriv(state_tuple, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc):
@@ -137,7 +154,7 @@ def _fast_deriv(state_tuple, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_m
             cz = ox * vhy - oy * vhx
             cnorm = (cx * cx + cy * cy + cz * cz) ** 0.5
             if cnorm > 0.0:
-                S = BALL_RADIUS * omega_mag * inv_s
+                S = BALL_RADIUS * cnorm * inv_s
                 cl = 1.0 / (2.32 + 0.4 / S)
                 mag_f = coeff * cl * speed2 / cnorm
                 ax += mag_f * cx
@@ -156,7 +173,14 @@ def simulate_pitch(
     y_target: float = Y_PLATE,
     compute_pfx: bool = True,
 ) -> dict:
-    """從初狀態積分到 y_target（預設本壘板前緣，線性插值精確終止）。
+    """從初狀態積分到 y_target（預設本壘板前緣）。
+
+    RK4 跨過目標平面時以局部微步長 + Newton-Raphson 精確落地以維持 O(dt^4) 精度；
+    Euler 則以線性插值終止。
+
+    實測 2026 Statcast（Hawk-Eye）之 pfx_x / pfx_z 為自放球點（release_pos_y）
+    至本壘板前緣（17/12 ft）之純非重力位移，因此關閉馬格努斯力的對照軌跡
+    自 init_state 起算以對齊實測口徑。
 
     回傳 dict：
         trajectory  : (N, 7) 陣列 [t, x, y, z, vx, vy, vz]
@@ -166,7 +190,10 @@ def simulate_pitch(
     """
     if env is None:
         env = Environment()
-    use_rk4 = method.lower() == "rk4"
+    method_l = method.lower()
+    if method_l not in ("rk4", "euler"):
+        raise ValueError(f"不支援的積分方法：{method}，請使用 'rk4' 或 'euler'")
+    use_rk4 = method_l == "rk4"
 
     s = tuple(float(v) for v in init_state)
     ox, oy, oz = float(omega_vec[0]), float(omega_vec[1]), float(omega_vec[2])
@@ -180,20 +207,11 @@ def simulate_pitch(
     t = 0.0
     max_steps = int(3.0 / dt) + 1
     records = [(t, *s)]
-    half_dt = 0.5 * dt
-    sixth_dt = dt / 6.0
 
     for _ in range(max_steps):
         t_next = t + dt
         if use_rk4:
-            k1 = _fast_deriv(s, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc)
-            s2 = tuple(s[i] + half_dt * k1[i] for i in range(6))
-            k2 = _fast_deriv(s2, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc)
-            s3 = tuple(s[i] + half_dt * k2[i] for i in range(6))
-            k3 = _fast_deriv(s3, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc)
-            s4 = tuple(s[i] + dt * k3[i] for i in range(6))
-            k4 = _fast_deriv(s4, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc)
-            s_next = tuple(s[i] + sixth_dt * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]) for i in range(6))
+            s_next = _rk4_step_fast(s, dt, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc)
         else:
             k1 = _fast_deriv(s, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc)
             s_next = tuple(s[i] + dt * k1[i] for i in range(6))
@@ -202,9 +220,23 @@ def simulate_pitch(
         if s[1] >= y_target > s_next[1]:
             dy = s[1] - s_next[1]
             alpha = (s[1] - y_target) / dy if dy != 0.0 else 0.0
-            t_end = t + alpha * (t_next - t)
-            s_end = tuple(s[i] + alpha * (s_next[i] - s[i]) for i in range(6))
-            s_end = (s_end[0], y_target, s_end[2], s_end[3], s_end[4], s_end[5])
+            if use_rk4:
+                dt_rem = alpha * dt
+                for _ in range(2):
+                    s_try = _rk4_step_fast(
+                        s, dt_rem, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc
+                    )
+                    if abs(s_try[4]) > 1e-12:
+                        dt_rem = min(max(dt_rem - (s_try[1] - y_target) / s_try[4], 0.0), dt)
+                s_end = _rk4_step_fast(
+                    s, dt_rem, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc
+                )
+                s_end = (s_end[0], y_target, s_end[2], s_end[3], s_end[4], s_end[5])
+                t_end = t + dt_rem
+            else:
+                t_end = t + alpha * (t_next - t)
+                s_end = tuple(s[i] + alpha * (s_next[i] - s[i]) for i in range(6))
+                s_end = (s_end[0], y_target, s_end[2], s_end[3], s_end[4], s_end[5])
             records.append((t_end, *s_end))
             break
 
@@ -259,3 +291,72 @@ def analytic_drag_only(t: float | np.ndarray, v0: float, env: Environment | None
     v = v0 / (1.0 + k * v0 * t_arr)
     x = np.log(1.0 + k * v0 * t_arr) / k
     return x, v
+
+
+def verify_analytic_limits(dt: float = 1e-3) -> dict:
+    """執行雙重解析解極限驗證（驗證 A、驗證 B）與完整 3D 四縫線速球收斂測試。"""
+    # 驗證 A：無阻力無旋轉拋體
+    env_vac = Environment(cd=0.0, use_magnus=False, use_gravity=True)
+    s0_vac = np.array([-0.5, 16.5, 1.8, 0.5, -42.0, -1.0], dtype=float)
+    res_vac = simulate_pitch(s0_vac, np.zeros(3), env=env_vac, method="rk4", dt=dt, compute_pfx=False)
+    t_exact = (Y_PLATE - s0_vac[1]) / s0_vac[4]
+    pos_exact = analytic_projectile(t_exact, s0_vac[:3], s0_vac[3:])[0]
+    err_x = float(abs(res_vac["plate_x"] - pos_exact[0]))
+    err_z = float(abs(res_vac["plate_z"] - pos_exact[2]))
+    err_norm = float(np.hypot(err_x, err_z))
+
+    # 驗證 B：純二次方阻力水平運動 (t = 0.4 s)
+    env_drag = Environment(rho=RHO_SUMMER, use_magnus=False, use_gravity=False)
+    v0_drag = 42.0
+    _, v_ref = analytic_drag_only(0.4, v0_drag, env_drag)
+
+    def _drag_err(method_fn, dt_val: float) -> float:
+        steps = int(round(0.4 / dt_val))
+        st = np.array([0.0, 0.0, 0.0, 0.0, v0_drag, 0.0], dtype=float)
+        for i in range(steps):
+            st = method_fn(derivatives, i * dt_val, st, dt_val, np.zeros(3), env_drag)
+        return float(abs(st[4] - v_ref))
+
+    dts_euler_b = [1e-1, 1e-2, 1e-3, 1e-4]
+    errs_euler_b = [_drag_err(step_euler, d) for d in dts_euler_b]
+    slope_euler_b, _ = np.polyfit(np.log10(dts_euler_b), np.log10(errs_euler_b), 1)
+
+    dts_rk4_b = [0.2, 0.1, 0.05, 0.02, 0.01]
+    errs_rk4_b = [_drag_err(step_rk4, d) for d in dts_rk4_b]
+    slope_rk4_b, _ = np.polyfit(np.log10(dts_rk4_b), np.log10(errs_rk4_b), 1)
+
+    # 3D 完整四縫線速球收斂測試（以 RK4 dt=1e-5 為高精參考解）
+    s0_3d = np.array([-0.55, 16.5, 1.75, 1.0, -42.5, -1.2], dtype=float)
+    omega_3d = spin_axis_to_vector(217.0, 240.0, efficiency=1.0)
+    env_3d = Environment(rho=RHO_SUMMER)
+    ref_3d = simulate_pitch(s0_3d, omega_3d, env=env_3d, method="rk4", dt=1e-5, compute_pfx=False)
+    ref_pos = np.array([ref_3d["plate_x"], ref_3d["plate_z"]])
+
+    dts_3d = [0.05, 0.02, 0.01, 5e-3, 1e-3]
+    errs_euler_3d, errs_rk4_3d = [], []
+    for d in dts_3d:
+        r_e = simulate_pitch(s0_3d, omega_3d, env=env_3d, method="euler", dt=d, compute_pfx=False)
+        r_r = simulate_pitch(s0_3d, omega_3d, env=env_3d, method="rk4", dt=d, compute_pfx=False)
+        errs_euler_3d.append(float(np.hypot(r_e["plate_x"] - ref_pos[0], r_e["plate_z"] - ref_pos[1])))
+        errs_rk4_3d.append(float(np.hypot(r_r["plate_x"] - ref_pos[0], r_r["plate_z"] - ref_pos[1])))
+
+    slope_euler_3d, _ = np.polyfit(np.log10(dts_3d), np.log10(errs_euler_3d), 1)
+    slope_rk4_3d, _ = np.polyfit(np.log10(dts_3d[:-1]), np.log10(errs_rk4_3d[:-1]), 1)
+
+    return {
+        "proj_err_x_m": err_x,
+        "proj_err_z_m": err_z,
+        "proj_err_norm_m": err_norm,
+        "proj_pass": err_norm < 1e-10,
+        "drag_dts_euler": dts_euler_b,
+        "drag_errs_euler": errs_euler_b,
+        "drag_slope_euler": float(slope_euler_b),
+        "drag_dts_rk4": dts_rk4_b,
+        "drag_errs_rk4": errs_rk4_b,
+        "drag_slope_rk4": float(slope_rk4_b),
+        "ff3d_dts": dts_3d,
+        "ff3d_errs_euler": errs_euler_3d,
+        "ff3d_errs_rk4": errs_rk4_3d,
+        "ff3d_slope_euler": float(slope_euler_3d),
+        "ff3d_slope_rk4": float(slope_rk4_3d),
+    }
