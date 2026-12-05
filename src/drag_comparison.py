@@ -1,8 +1,8 @@
-"""獨立物理模組：模擬球在有空氣阻力與無空氣阻力下的 3D 飛行軌跡差異。
+"""獨立物理模組：模擬球在有空氣阻力與無空氣阻力下的 3D 飛行軌跡差異（含動態模擬與 GIF 匯出）。
 
 設計原則：
 - 一律採用 SI 制（m、m/s、rad/s、kg、J）與捕手視角右手座標系。
-- 僅依賴既有 `src.physics_core`（與選用的 `src.analysis_tunnel`、`src.plotting`），
+- 僅依賴既有 `src.physics_core`、`src.analysis_tunnel`、`src.plotting`，
   不修改任何現有模組即可單獨併入主分支。
 """
 
@@ -10,7 +10,7 @@ from pathlib import Path
 
 from matplotlib.animation import FuncAnimation, PillowWriter
 import matplotlib.pyplot as plt
-from matplotlib.widgets import Button, RadioButtons, Slider
+from matplotlib.widgets import Button, CheckButtons, RadioButtons, Slider
 import numpy as np
 import pandas as pd
 
@@ -25,14 +25,32 @@ from src.physics_core import (
     simulate_pitch,
     spin_axis_to_vector,
 )
-from src.plotting import FIG_DIR, PITCH_COLORS, setup_matplotlib
+from src.plotting import FIG_DIR, PITCHER_NAMES_ZH, setup_matplotlib
 
 DEFAULT_TARGETS: list[tuple[str, str, str]] = [
-    ("Misiorowski FF", "misiorowski", "FF"),
     ("山本 FF", "yamamoto", "FF"),
-    ("大谷 ST", "ohtani", "ST"),
     ("山本 CU", "yamamoto", "CU"),
+    ("大谷 FF", "ohtani", "FF"),
+    ("大谷 ST", "ohtani", "ST"),
+    ("鄧愷威 FF", "teng", "FF"),
+    ("鄧愷威 ST", "teng", "ST"),
+    ("Misiorowski FF", "misiorowski", "FF"),
+    ("Misiorowski SL", "misiorowski", "SL"),
 ]
+
+PITCHER_ORDER = ["yamamoto", "ohtani", "teng", "misiorowski"]
+PITCHER_COLORS = {
+    "yamamoto": "#1F77B4",
+    "ohtani": "#D95F02",
+    "teng": "#1B9E77",
+    "misiorowski": "#B22222",
+}
+SHORT_PITCHER_ZH = {
+    "yamamoto": "山本",
+    "ohtani": "大谷",
+    "teng": "鄧愷威",
+    "misiorowski": "Misior.",
+}
 
 
 def simulate_drag_vs_nodrag(
@@ -44,17 +62,7 @@ def simulate_drag_vs_nodrag(
     dt: float = 1e-3,
     y_target: float = Y_PLATE,
 ) -> dict:
-    """比較同一初狀態在「無空氣阻力 (Cd=0)」與「有空氣阻力 (Cd>0)」下的飛行軌跡與物理量差異。
-
-    參數：
-        init_state : 長度 6 陣列 [x0, y0, z0, vx0, vy0, vz0]（SI 制）
-        omega_vec  : 有效角速度向量 [wx, wy, wz]（rad/s）；預設零向量
-        rho        : 空氣密度（kg/m^3）
-        cd         : 有阻力情境的阻力係數
-        use_magnus : 是否同時開啟馬格努斯力（預設 False，專注理想拋體 vs. 空氣阻力）
-        dt         : RK4 積分步長（s）
-        y_target   : 目標平面（預設本壘板前緣 Y_PLATE）
-    """
+    """比較同一初狀態在「無空氣阻力 (Cd=0)」與「有空氣阻力 (Cd>0)」下的飛行軌跡與物理量差異。"""
     s0 = np.asarray(init_state, dtype=float)
     if s0.shape != (6,):
         raise ValueError(f"init_state 必須為長度 6 的一維陣列，實際形狀為 {s0.shape}")
@@ -133,7 +141,7 @@ def simulate_drag_vs_nodrag(
 
 
 def build_summary_row(label: str, pitcher: str, pitch_type: str, sim: dict) -> dict:
-    """將 simulate_drag_vs_nodrag 的結果字典精簡整理為摘要表的一列。"""
+    """將 simulate_drag_vs_nodrag 的結果字典整理為摘要表的一列。"""
     return {
         "pitch_label": label,
         "pitcher": pitcher,
@@ -152,6 +160,30 @@ def build_summary_row(label: str, pitcher: str, pitch_type: str, sim: dict) -> d
         "ke_loss_j": sim["ke_loss_j"],
         "ke_loss_pct": sim["ke_loss_pct"],
     }
+
+
+def build_all_pitcher_specs(df: pd.DataFrame) -> dict[str, dict[str, dict]]:
+    """彙整 4 位投手 × 全部主力球種（排除 COL）的代表球初值供互動視窗切換。"""
+    pitcher_specs: dict[str, dict[str, dict]] = {}
+    for p in PITCHER_ORDER:
+        sub = df[(df["pitcher"] == p) & (df["home_team"] != "COL")]
+        if sub.empty:
+            continue
+        zh_name = PITCHER_NAMES_ZH.get(p, p)
+        counts = sub["pitch_type"].value_counts()
+        pt_dict: dict[str, dict] = {}
+        for pt, n_cnt in counts.items():
+            rep = representative_pitch(df, p, str(pt))
+            pt_dict[str(pt)] = {
+                "init_state": rep[["x0", "y0", "z0", "vx0", "vy0", "vz0"]].to_numpy(dtype=float),
+                "omega_vec": spin_axis_to_vector(rep["spin_axis_deg"], rep["spin_rad_s"], efficiency=1.0),
+                "pitch_type": str(pt),
+                "pitcher": p,
+                "n_pitches": int(n_cnt),
+                "full_label": f"{zh_name} {pt}",
+            }
+        pitcher_specs[zh_name] = pt_dict
+    return pitcher_specs
 
 
 def compare_pitches_drag_effect(
@@ -174,10 +206,28 @@ def compare_pitches_drag_effect(
         omega = spin_axis_to_vector(rep["spin_axis_deg"], rep["spin_rad_s"], efficiency=1.0)
         sim = simulate_drag_vs_nodrag(s0, omega_vec=omega, rho=rho, cd=cd, use_magnus=use_magnus, dt=dt)
         sim["pitch_type"] = pt
+        sim["pitcher"] = pitcher
         results[label] = sim
         rows.append(build_summary_row(label, pitcher, pt, sim))
 
     return pd.DataFrame(rows), results
+
+
+def _pick_four_pitcher_curves(summary_df: pd.DataFrame) -> list[str]:
+    """從摘要表為每位投手挑選 1 顆最具視覺對比性的球種繪於側面圖。"""
+    preferred = {"misiorowski": "FF", "teng": "ST", "ohtani": "ST", "yamamoto": "CU"}
+    selected: list[str] = []
+    for p in PITCHER_ORDER:
+        sub = summary_df[summary_df["pitcher"] == p]
+        if sub.empty:
+            continue
+        pref_pt = preferred.get(p)
+        hit = sub[sub["pitch_type"] == pref_pt]
+        row = hit.iloc[0] if not hit.empty else sub.iloc[0]
+        selected.append(str(row["pitch_label"]))
+    if not selected:
+        selected = summary_df["pitch_label"].astype(str).tolist()[:4]
+    return selected
 
 
 def plot_drag_comparison(
@@ -185,69 +235,72 @@ def plot_drag_comparison(
     results: dict[str, dict],
     out_path: Path | None = None,
 ) -> Path:
-    """繪製有阻力 vs. 無阻力飛行軌跡對比圖與量化效應長條圖（300 DPI PNG）。"""
+    """繪製四位投手有阻力 vs. 無阻力飛行軌跡對比圖與量化效應長條圖（300 DPI PNG）。"""
     setup_matplotlib()
     if out_path is None:
         out_path = FIG_DIR / "fig_drag_comparison.png"
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.2))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 5.4), gridspec_kw={"width_ratios": [1.05, 1.15]})
 
-    # 左圖 (a)：高速球 vs 慢速球側面軌跡 (y vs z)
-    labels = summary_df["pitch_label"].tolist()
-    if len(labels) >= 2:
-        # 選初速最高與初速最低兩顆作為視覺對比代表
-        idx_fast = int(summary_df["v0_m_s"].idxmax())
-        idx_slow = int(summary_df["v0_m_s"].idxmin())
-        show_labels = [summary_df.loc[idx_fast, "pitch_label"]]
-        if idx_slow != idx_fast:
-            show_labels.append(summary_df.loc[idx_slow, "pitch_label"])
-    else:
-        show_labels = labels
-
-    fallback_colors = ["#B22222", "#1F77B4"]
+    # 左圖 (a)：四位投手各自代表球側面軌跡 (y vs z)
+    show_labels = _pick_four_pitcher_curves(summary_df)
+    fallback_colors = ["#1F77B4", "#D95F02", "#1B9E77", "#B22222"]
     all_z_vals: list[float] = []
+    end_entries: list[tuple[float, float, str, str, dict]] = []
+
     for i, lbl in enumerate(show_labels):
         res = results[lbl]
-        pt = res.get("pitch_type", "FF")
-        c = PITCH_COLORS.get(pt, fallback_colors[i % len(fallback_colors)])
+        pitcher = res.get("pitcher", "")
+        c = PITCHER_COLORS.get(pitcher, fallback_colors[i % len(fallback_colors)])
         t_nd = res["traj_nodrag"]
         t_dg = res["traj_drag"]
-        all_z_vals.extend([t_nd[:, 3].min() * 100, t_nd[:, 3].max() * 100, t_dg[:, 3].min() * 100, t_dg[:, 3].max() * 100])
+        all_z_vals.extend([
+            float(t_nd[:, 3].min() * 100.0), float(t_nd[:, 3].max() * 100.0),
+            float(t_dg[:, 3].min() * 100.0), float(t_dg[:, 3].max() * 100.0),
+        ])
 
-        ax1.plot(t_nd[:, 2], t_nd[:, 3] * 100, color=c, ls="--", lw=1.8, alpha=0.8,
-                 label=f"{lbl} 無阻力 ($v_0={res['v0_m_s']:.1f}$ m/s)")
-        ax1.plot(t_dg[:, 2], t_dg[:, 3] * 100, color=c, ls="-", lw=2.3,
-                 label=f"{lbl} 有阻力 ($v_{{plate}}={res['v_plate_drag_m_s']:.1f}$ m/s)")
-
-        z_nd_end = t_nd[-1, 3] * 100
-        z_dg_end = t_dg[-1, 3] * 100
+        ax1.plot(t_nd[:, 2], t_nd[:, 3] * 100.0, color=c, ls="--", lw=1.5, alpha=0.72)
+        ax1.plot(
+            t_dg[:, 2], t_dg[:, 3] * 100.0, color=c, ls="-", lw=2.3,
+            label=f"{lbl} ($v_0={res['v0_m_s']:.1f} \\rightarrow {res['v_plate_drag_m_s']:.1f}$ m/s, $\\Delta z={res['delta_z_cm']:+.1f}$ cm)",
+        )
+        z_nd_end = float(t_nd[-1, 3] * 100.0)
+        z_dg_end = float(t_dg[-1, 3] * 100.0)
         ax1.annotate(
             "", xy=(Y_PLATE, z_dg_end), xytext=(Y_PLATE, z_nd_end),
-            arrowprops=dict(arrowstyle="<->", color=c, lw=1.6),
+            arrowprops=dict(arrowstyle="<->", color=c, lw=1.5),
         )
-        y_txt = Y_PLATE + 1.6 + i * 1.4
-        z_txt = z_dg_end - 6.5 if i == 0 else z_dg_end - 7.0
+        end_entries.append((z_dg_end, z_nd_end, lbl, c, res))
+
+    # 圖例說明虛線與實線含義，並於本壘端錯開標註四位投手 Δz
+    ax1.plot([], [], color="#444444", ls="--", lw=1.5, label="虛線：無空氣阻力 (Cd=0)")
+    end_entries.sort(key=lambda item: item[0])
+    y_offsets = [1.0, 4.0, 1.0, 4.0]
+    z_shifts = [-12.0, -7.0, +4.0, +9.0]
+    for idx, (z_dg_end, z_nd_end, lbl, c, res) in enumerate(end_entries):
+        y_box = Y_PLATE + y_offsets[idx % len(y_offsets)]
+        z_box = 0.5 * (z_dg_end + z_nd_end) + z_shifts[idx % len(z_shifts)]
         ax1.annotate(
-            f"{lbl}\n$\\Delta z = {res['delta_z_cm']:+.1f}$ cm",
-            xy=(Y_PLATE, 0.5 * (z_nd_end + z_dg_end)),
-            xytext=(y_txt, z_txt),
-            fontsize=8.0, color=c, fontweight="bold", ha="right", va="top",
-            bbox=dict(boxstyle="round,pad=0.22", fc="white", ec=c, alpha=0.9),
-            arrowprops=dict(arrowstyle="->", color=c, lw=1.1),
+            f"{lbl}: {res['delta_z_cm']:+.1f} cm",
+            xy=(Y_PLATE, 0.5 * (z_dg_end + z_nd_end)),
+            xytext=(y_box, z_box),
+            fontsize=7.8, color=c, fontweight="bold", ha="right", va="center",
+            bbox=dict(boxstyle="round,pad=0.20", fc="white", ec=c, alpha=0.90),
+            arrowprops=dict(arrowstyle="->", color=c, lw=1.0),
         )
 
     ax1.invert_xaxis()
     if all_z_vals:
         z_min, z_max = min(all_z_vals), max(all_z_vals)
-        ax1.set_ylim(z_min - 14, z_max + 8)
+        ax1.set_ylim(z_min - 22.0, z_max + 12.0)
     ax1.set_xlabel("距本壘距離 y (m，左為投手 $\\rightarrow$ 右為本壘)")
     ax1.set_ylabel("垂直高度 z (cm，離地高度)")
-    ax1.set_title("(a) 側面飛行軌跡：無阻力 (虛線) vs. 有阻力 (實線)")
+    ax1.set_title("(a) 四位投手側面飛行軌跡：無阻力 (虛線) vs. 有阻力 (實線)")
     ax1.grid(alpha=0.3)
-    ax1.legend(loc="lower left", fontsize=7.8, frameon=True)
+    ax1.legend(loc="lower left", fontsize=7.5, frameon=True)
 
-    # 右圖 (b)：各球種阻力效應量化指標比較
+    # 右圖 (b)：全部球種阻力效應量化指標比較
     x = np.arange(len(summary_df))
     w = 0.26
     speed_pct = summary_df["speed_loss_pct"].to_numpy(dtype=float)
@@ -262,18 +315,27 @@ def plot_drag_comparison(
         for bar in bars:
             h = bar.get_height()
             ax2.text(
-                bar.get_x() + bar.get_width() / 2, h + 0.35, f"{h:.1f}",
-                ha="center", va="bottom", fontsize=8.0, fontweight="bold",
+                bar.get_x() + bar.get_width() / 2, h + 0.3, f"{h:.1f}",
+                ha="center", va="bottom", fontsize=7.0, fontweight="bold",
             )
+
+    xtick_labels = []
+    for _, r in summary_df.iterrows():
+        p_key = str(r.get("pitcher", ""))
+        p_short = SHORT_PITCHER_ZH.get(p_key, "")
+        if p_short:
+            xtick_labels.append(f"{p_short}\n{r['pitch_type']}")
+        else:
+            xtick_labels.append(str(r["pitch_label"]).replace(" ", "\n", 1))
 
     y_top = max(float(np.max(speed_pct)), float(np.max(drop_cm)), float(np.max(ke_pct))) * 1.25
     ax2.set_xticks(x)
-    ax2.set_xticklabels(labels, fontsize=9.0)
+    ax2.set_xticklabels(xtick_labels, fontsize=8.4)
     ax2.set_ylim(0, max(y_top, 10.0))
     ax2.set_ylabel("損耗百分比 (%) 或 額外下墜距離 (cm)")
-    ax2.set_title("(b) 空氣阻力對末速、下墜與動能之量化影響")
+    ax2.set_title("(b) 四位投手主力球種之空氣阻力效應量化對比")
     ax2.grid(axis="y", alpha=0.3)
-    ax2.legend(loc="upper right", fontsize=8.2, frameon=True)
+    ax2.legend(loc="upper right", fontsize=8.0, frameon=True)
 
     fig.tight_layout()
     fig.savefig(out_path, dpi=300)
@@ -322,7 +384,7 @@ def _create_animation_artists(ax1, ax2) -> dict:
     (v_dot_dg,) = ax2.plot([], [], marker="o", ms=7.5, mfc="#B22222", mec="black", mew=1.0, zorder=6)
     hud_box = ax2.text(
         0.03, 0.05, "",
-        transform=ax2.transAxes, ha="left", va="bottom", fontsize=8.4,
+        transform=ax2.transAxes, ha="left", va="bottom", fontsize=8.2,
         bbox=dict(boxstyle="round,pad=0.35", fc="#F7F9FC", ec="#B0C4DE", alpha=0.94),
         zorder=7,
     )
@@ -375,8 +437,9 @@ def _setup_axes_for_sim(ax1, ax2, artists: dict, sim: dict, pitch_label: str) ->
     z_min, z_max = float(z_all.min()), float(z_all.max())
     ax1.set_xlim(y_max, y_min)
     ax1.set_ylim(z_min - 14.0, z_max + 10.0)
+    mode_tag = "含馬格努斯旋轉" if sim["use_magnus"] else "純阻力對比"
     ax1.set_title(
-        f"(a) {pitch_label} 側面即時飛行（$C_d={sim['cd']:.3f}$, $\\rho={sim['rho']:.2f}$ kg/m$^3$）"
+        f"(a) {pitch_label}｜{mode_tag}（$C_d={sim['cd']:.3f}$, $\\rho={sim['rho']:.2f}$ kg/m$^3$）"
     )
 
     t_max_ms = max(sim["flight_time_nodrag_ms"], sim["flight_time_drag_ms"]) * 1.06
@@ -384,7 +447,7 @@ def _setup_axes_for_sim(ax1, ax2, artists: dict, sim: dict, pitch_label: str) ->
     v_max = max(float(v_nd.max()), float(v_dg.max()))
     v_span = max(v_max - v_min, 1.5)
     ax2.set_xlim(0.0, t_max_ms)
-    ax2.set_ylim(v_min - 0.55 * v_span, v_max + 0.25 * v_span)
+    ax2.set_ylim(v_min - 0.65 * v_span, v_max + 0.25 * v_span)
     ax2.set_title("(b) 即時速度衰減與物理狀態儀表板")
 
 
@@ -422,14 +485,18 @@ def _render_frame(artists: dict, sim: dict, t_curr: float) -> tuple:
     artists["v_dot_dg"].set_data([ts_dg_ms[-1]], [v_dg_now])
 
     dv_now = v_nd_now - v_dg_now
+    ke_nd_now = 0.5 * BALL_MASS * (v_nd_now ** 2)
     ke_loss_now = 0.5 * BALL_MASS * (v_nd_now ** 2 - v_dg_now ** 2)
+    ke_pct_now = (100.0 * ke_loss_now / ke_nd_now) if ke_nd_now > 0.0 else 0.0
+    dy_lag_cm = (s_dg[1] - s_nd[1]) * 100.0
     dz_now_cm = (s_dg[2] - s_nd[2]) * 100.0
-    t_show_ms = min(t_curr * 1000.0, sim["flight_time_drag_ms"])
+    t_show_ms = min(t_curr * 1000.0, max(sim["flight_time_nodrag_ms"], sim["flight_time_drag_ms"]))
     artists["hud_box"].set_text(
         f"飛行時間 t = {t_show_ms:5.1f} ms\n"
         f"無阻力球速 = {v_nd_now:5.2f} m/s\n"
-        f"有阻力球速 = {v_dg_now:5.2f} m/s (減速 {dv_now:+.2f})\n"
-        f"動能損耗 ΔEk = {ke_loss_now:5.2f} J\n"
+        f"有阻力球速 = {v_dg_now:5.2f} m/s (衰減 {-dv_now:+.2f})\n"
+        f"動能損耗 ΔEk = {ke_loss_now:5.2f} J ({ke_pct_now:.1f}%)\n"
+        f"同刻水平落後 Δy = {dy_lag_cm:+.1f} cm\n"
         f"同刻高度差 Δz = {dz_now_cm:+.2f} cm"
     )
 
@@ -480,22 +547,52 @@ def save_drag_animation_gif(
     return out_path
 
 
+def _normalize_pitcher_specs(specs: dict) -> dict[str, dict[str, dict]]:
+    """將單層 {label: spec} 或雙層 {pitcher: {pt: spec}} 統一轉成雙層結構。"""
+    if not specs:
+        raise ValueError("pitch_specs 不可為空")
+    first_val = next(iter(specs.values()))
+    if isinstance(first_val, dict) and "init_state" in first_val:
+        return {"全部球種": {lbl: {**val, "full_label": lbl} for lbl, val in specs.items()}}
+    return specs
+
+
+def _resolve_initial_selection(
+    pitcher_specs: dict[str, dict[str, dict]], default_label: str | None
+) -> tuple[str, str]:
+    """依 default_label（可為 '山本 CU'、'J. Misiorowski FF' 等）找對應 (pitcher_name, pitch_type)。"""
+    pitcher_names = list(pitcher_specs.keys())
+    if default_label:
+        for p_name, pt_map in pitcher_specs.items():
+            for pt, spec in pt_map.items():
+                full_lbl = spec.get("full_label", f"{p_name} {pt}")
+                if default_label == full_lbl or default_label == pt:
+                    return p_name, pt
+                # 支援短名如 'Misiorowski FF' 或 '山本 CU'
+                if default_label.endswith(f" {pt}") and (
+                    default_label.split()[0] in p_name
+                ):
+                    return p_name, pt
+    first_p = pitcher_names[0]
+    first_pt = next(iter(pitcher_specs[first_p].keys()))
+    return first_p, first_pt
+
+
 def launch_interactive_drag_simulator(
-    pitch_specs: dict[str, dict],
+    pitch_specs: dict,
     default_label: str | None = None,
     use_magnus: bool = False,
     show: bool = True,
 ):
-    """開啟可互動即時動態模擬視窗（支援球種切換、Cd/ρ 滑桿、暫停與重播）。"""
-    if not pitch_specs:
-        raise ValueError("pitch_specs 不可為空")
-
+    """開啟四位投手 × 全部球種的即時互動動態模擬視窗。"""
+    pitcher_specs = _normalize_pitcher_specs(pitch_specs)
     setup_matplotlib()
-    labels = list(pitch_specs.keys())
-    init_label = default_label if default_label in pitch_specs else labels[0]
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 6.8))
-    fig.subplots_adjust(left=0.07, right=0.97, top=0.90, bottom=0.31, wspace=0.25)
+    pitcher_names = list(pitcher_specs.keys())
+    init_pitcher, init_pt = _resolve_initial_selection(pitcher_specs, default_label)
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.8, 7.2))
+    fig.subplots_adjust(left=0.07, right=0.97, top=0.90, bottom=0.33, wspace=0.25)
     artists = _create_animation_artists(ax1, ax2)
 
     n_play = 65
@@ -503,9 +600,12 @@ def launch_interactive_drag_simulator(
     total_frames = n_play + n_pause
 
     state = {
-        "label": init_label,
+        "pitcher": init_pitcher,
+        "pitch_type": init_pt,
+        "label": pitcher_specs[init_pitcher][init_pt].get("full_label", f"{init_pitcher} {init_pt}"),
         "cd": float(CD_DEFAULT),
         "rho": float(RHO_SUMMER),
+        "use_magnus": bool(use_magnus),
         "paused": False,
         "frame_idx": 0,
         "sim": None,
@@ -513,13 +613,14 @@ def launch_interactive_drag_simulator(
     }
 
     def _recompute(reset_frame: bool = True):
-        spec = pitch_specs[state["label"]]
+        spec = pitcher_specs[state["pitcher"]][state["pitch_type"]]
+        state["label"] = spec.get("full_label", f"{state['pitcher']} {state['pitch_type']}")
         sim = simulate_drag_vs_nodrag(
             spec["init_state"],
             omega_vec=spec.get("omega_vec"),
             rho=state["rho"],
             cd=state["cd"],
-            use_magnus=use_magnus,
+            use_magnus=state["use_magnus"],
         )
         t_end = max(float(sim["traj_nodrag"][-1, 0]), float(sim["traj_drag"][-1, 0]))
         state["sim"] = sim
@@ -533,29 +634,69 @@ def launch_interactive_drag_simulator(
         _render_frame(artists, sim, float(state["t_schedule"][state["frame_idx"]]))
         fig.canvas.draw_idle()
 
-    # 底部互動控制元件
-    ax_radio = fig.add_axes([0.06, 0.03, 0.21, 0.19], facecolor="#F7F9FC")
-    radio_pitch = RadioButtons(ax_radio, labels, active=labels.index(init_label))
+    # 底部四欄控制列（不重疊）
+    ax_pitcher = fig.add_axes([0.05, 0.03, 0.16, 0.21], facecolor="#F7F9FC")
+    ax_pitcher.set_title("選擇投手", fontsize=9.5, fontweight="bold")
+    radio_pitcher = RadioButtons(ax_pitcher, pitcher_names, active=pitcher_names.index(init_pitcher))
 
-    ax_cd = fig.add_axes([0.41, 0.14, 0.30, 0.04])
+    ax_pt = fig.add_axes([0.23, 0.03, 0.11, 0.21], facecolor="#F7F9FC")
+
+    ax_cd = fig.add_axes([0.46, 0.18, 0.27, 0.035])
     slider_cd = Slider(ax_cd, "阻力係數 Cd", 0.00, 0.60, valinit=CD_DEFAULT, valstep=0.01)
 
-    ax_rho = fig.add_axes([0.41, 0.06, 0.30, 0.04])
+    ax_rho = fig.add_axes([0.46, 0.11, 0.27, 0.035])
     slider_rho = Slider(ax_rho, "空氣密度 ρ (kg/m³)", 0.80, 1.40, valinit=RHO_SUMMER, valstep=0.01)
 
-    ax_toggle = fig.add_axes([0.80, 0.13, 0.15, 0.065])
+    ax_mag = fig.add_axes([0.46, 0.028, 0.27, 0.055], facecolor="#F7F9FC")
+    check_magnus = CheckButtons(ax_mag, ["開啟馬格努斯力（旋轉）"], [bool(use_magnus)])
+
+    ax_toggle = fig.add_axes([0.80, 0.14, 0.15, 0.065])
     btn_toggle = Button(ax_toggle, "暫停")
 
     ax_replay = fig.add_axes([0.80, 0.045, 0.15, 0.065])
     btn_replay = Button(ax_replay, "重播")
 
-    def _on_pitch_change(lbl: str):
-        state["label"] = lbl
+    controls: dict = {
+        "radio_pitcher": radio_pitcher,
+        "radio_pt": None,
+        "slider_cd": slider_cd,
+        "slider_rho": slider_rho,
+        "check_magnus": check_magnus,
+        "btn_toggle": btn_toggle,
+        "btn_replay": btn_replay,
+        "state": state,
+        "render_frame": lambda idx: _render_frame(artists, state["sim"], float(state["t_schedule"][idx])),
+    }
+
+    def _on_pt_change(pt_lbl: str):
+        state["pitch_type"] = pt_lbl
+        _recompute(reset_frame=True)
+
+    def _build_pt_radio(pitcher_name: str, selected_pt: str | None = None):
+        if controls["radio_pt"] is not None:
+            controls["radio_pt"].disconnect_events()
+        pt_list = list(pitcher_specs[pitcher_name].keys())
+        active_idx = pt_list.index(selected_pt) if selected_pt in pt_list else 0
+        ax_pt.cla()
+        ax_pt.set_facecolor("#F7F9FC")
+        ax_pt.set_title("選擇球種", fontsize=9.5, fontweight="bold")
+        new_radio = RadioButtons(ax_pt, pt_list, active=active_idx)
+        new_radio.on_clicked(_on_pt_change)
+        controls["radio_pt"] = new_radio
+        state["pitch_type"] = pt_list[active_idx]
+
+    def _on_pitcher_change(p_name: str):
+        state["pitcher"] = p_name
+        _build_pt_radio(p_name)
         _recompute(reset_frame=True)
 
     def _on_param_change(_val):
         state["cd"] = float(slider_cd.val)
         state["rho"] = float(slider_rho.val)
+        _recompute(reset_frame=True)
+
+    def _on_magnus_toggle(_lbl):
+        state["use_magnus"] = not state["use_magnus"]
         _recompute(reset_frame=True)
 
     def _on_toggle(_event):
@@ -570,9 +711,11 @@ def launch_interactive_drag_simulator(
         _render_frame(artists, state["sim"], float(state["t_schedule"][0]))
         fig.canvas.draw_idle()
 
-    radio_pitch.on_clicked(_on_pitch_change)
+    _build_pt_radio(init_pitcher, init_pt)
+    radio_pitcher.on_clicked(_on_pitcher_change)
     slider_cd.on_changed(_on_param_change)
     slider_rho.on_changed(_on_param_change)
+    check_magnus.on_clicked(_on_magnus_toggle)
     btn_toggle.on_clicked(_on_toggle)
     btn_replay.on_clicked(_on_replay)
 
@@ -584,16 +727,6 @@ def launch_interactive_drag_simulator(
         return _render_frame(artists, state["sim"], float(state["t_schedule"][state["frame_idx"]]))
 
     anim = FuncAnimation(fig, _tick, interval=35, blit=False, cache_frame_data=False)
-    controls = {
-        "radio_pitch": radio_pitch,
-        "slider_cd": slider_cd,
-        "slider_rho": slider_rho,
-        "btn_toggle": btn_toggle,
-        "btn_replay": btn_replay,
-        "state": state,
-        "render_frame": lambda idx: _render_frame(artists, state["sim"], float(state["t_schedule"][idx])),
-    }
-    # 防止 widget 與動畫物件在 plt.show() 前被 GC 回收
     fig._drag_sim_refs = (anim, controls)
 
     if show:
