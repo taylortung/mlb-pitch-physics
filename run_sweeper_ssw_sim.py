@@ -1,8 +1,8 @@
-"""獨立執行腳本：大谷翔平 vs. 鄧愷威 Sweeper 有／無縫線尾流效應（SSW）3D 動態比較。
+"""獨立執行腳本：大谷翔平 vs. 鄧愷威 Sweeper 有／無縫線尾流效應（SSW）捕手視角動態比較。
 
 不修改既有的 main.py；支援與 run_drag_comparison.py 相同之命令列執行方式：
-    python run_sweeper_ssw_sim.py                 # 輸出摘要 CSV、靜態 3D 圖與動態 GIF，並跳出互動視窗
-    python run_sweeper_ssw_sim.py --no-gif        # 略過 GIF 匯出，秒開 3D 即時互動視窗
+    python run_sweeper_ssw_sim.py                 # 輸出摘要 CSV、靜態對比圖與動態 GIF，並跳出互動視窗
+    python run_sweeper_ssw_sim.py --no-gif        # 略過 GIF 匯出，秒開捕手視角即時互動視窗
     python run_sweeper_ssw_sim.py --pitcher ohtani
     python run_sweeper_ssw_sim.py --demo          # 不依賴 CSV 的內建示範球模式
     python run_sweeper_ssw_sim.py --no-show       # 僅輸出 CSV、PNG 與 GIF（不跳視窗）
@@ -138,7 +138,7 @@ def main():
         print(f"已輸出動態 GIF：{out_gif.relative_to(ROOT)}")
 
     if not args.no_show:
-        print("正在開啟大谷 vs. 鄧愷威 Sweeper 3D 即時互動動態模擬視窗（可拖曳旋轉視角，關閉視窗結束）...")
+        print("正在開啟大谷 vs. 鄧愷威 Sweeper 捕手視角即時互動動態模擬視窗（關閉視窗結束）...")
         launch_interactive_sweeper_ssw_simulator(specs, default_mode=args.pitcher, show=True)
 
 
