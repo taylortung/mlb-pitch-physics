@@ -21,10 +21,11 @@ mlb-pitch-physics/
 │   └── processed/      # 清洗後、已轉 SI 制的 pitches_si.csv
 ├── docs/               # 規劃書與報告相關文件
 ├── src/
-│   ├── physics_core.py          # 運動方程、Euler/RK4、本壘板插值、極限驗證
+│   ├── physics_core.py          # 運動方程、Euler/RK4、本壘板精確落地、極限驗證
 │   ├── statcast_io.py           # 抓取資料、英制轉 SI、50 ft 初速還原、清洗
-│   ├── analysis_gyro_env.py     # 實驗 1、2：旋轉效率反推、環境干擾
-│   └── analysis_tunnel.py       # 實驗 3：共軌效應、Sweeper 對比
+│   ├── analysis_gyro_env.py     # 基準驗證、實驗 1（η 反推 / Sweeper / SSW）、實驗 2（環境干擾）
+│   ├── analysis_tunnel.py       # 實驗 3：山本由伸共軌效應
+│   └── plotting.py              # 統一繪圖模組（300 DPI PNG）
 ├── notebooks/          # 探索與調圖用（核心邏輯一律放 src/）
 ├── figures/            # 輸出圖表（300 DPI PNG）
 ├── main.py             # 一鍵重現所有表格與圖表

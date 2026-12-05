@@ -3,12 +3,15 @@
 import pandas as pd
 
 from src.analysis_gyro_env import (
+    acceleration_validation,
     baseline_errors,
     environment_scan,
     fit_spin_efficiency,
+    ssw_residual_decomposition,
     sweeper_comparison,
 )
 from src.analysis_tunnel import representative_pitch, tunnel_separation
+from src.physics_core import verify_analytic_limits
 from src.plotting import (
     plot_fig1_numerical_validation,
     plot_fig2_statcast_overview,
@@ -31,6 +34,11 @@ def main():
     print(f"已載入 {len(df)} 筆 2026 Statcast SI 制資料。")
 
     # 1. 數值方法極限與收斂圖（圖 1）
+    lim = verify_analytic_limits()
+    print("\n=== 數值極限與收斂驗證 ===")
+    print(f"驗證 A（無阻力拋體誤差）: {lim['proj_err_norm_m']:.3e} m (pass={lim['proj_pass']})")
+    print(f"驗證 B（純阻力）斜率   : Euler={lim['drag_slope_euler']:.2f}, RK4={lim['drag_slope_rk4']:.2f}")
+    print(f"3D 完整四縫線速球斜率  : Euler={lim['ff3d_slope_euler']:.2f}, RK4={lim['ff3d_slope_rk4']:.2f}")
     plot_fig1_numerical_validation()
     print("已輸出圖 1：fig1_numerical_validation.png")
 
@@ -39,14 +47,19 @@ def main():
     plot_fig3_yamamoto_3d(df)
     print("已輸出圖 2、圖 3。")
 
-    # 3. 基準誤差驗證（表 1）
+    # 3. 基準誤差驗證（表 1）與中點加速度輔助驗證（表 1b）
     print("正在執行基準逐球模擬（排除 COL）...")
-    summary_df, _ = baseline_errors(df)
+    summary_df, sim_df = baseline_errors(df)
     summary_df.to_csv(PROCESSED_DIR / "table1_baseline_errors.csv", index=False)
     print("\n=== 表 1：基準模型進壘點與位移誤差 ===")
     print(summary_df.to_string(index=False))
 
-    # 4. 實驗 1：旋轉效率 η 反推（圖 5）與 Sweeper 對決（圖 4）
+    accel_df = acceleration_validation(df, sim_df=sim_df)
+    accel_df.to_csv(PROCESSED_DIR / "table1b_accel_validation.csv", index=False)
+    print("\n=== 表 1b：軌跡中點氣動加速度輔助驗證 (m/s^2) ===")
+    print(accel_df.to_string(index=False))
+
+    # 4. 實驗 1：旋轉效率 η 反推（圖 5）、SSW 方向殘差拆解與 Sweeper 對決（圖 4）
     eta_targets = [
         ("yamamoto", "FF"), ("yamamoto", "CU"), ("yamamoto", "FS"), ("yamamoto", "FC"),
         ("ohtani", "FF"), ("ohtani", "ST"),
@@ -64,7 +77,12 @@ def main():
     eta_df.to_csv(PROCESSED_DIR / "exp1_spin_efficiency.csv", index=False)
     plot_fig5_spin_efficiency(eta_df)
 
-    sw_df = sweeper_comparison(df)
+    ssw_df = ssw_residual_decomposition(df, eta_df)
+    ssw_df.to_csv(PROCESSED_DIR / "exp1_ssw_residuals.csv", index=False)
+    print("\n=== 實驗 1b：最佳 η 後之非馬格努斯 (SSW) 方向殘差拆解 ===")
+    print(ssw_df.to_string(index=False))
+
+    sw_df = sweeper_comparison(df, eta_df=eta_df)
     sw_df.to_csv(PROCESSED_DIR / "exp1_sweeper_comparison.csv", index=False)
     plot_fig4_sweeper_comparison(sw_df, df=df)
     print("\n=== 實驗 1：大谷 vs. 鄧愷威 Sweeper 拆解 ===")
@@ -89,9 +107,19 @@ def main():
     tun_cu = tunnel_separation(y_ff, y_cu)
     tun_fs = tunnel_separation(y_ff, y_fs)
     plot_fig7_tunneling(tun_cu, tun_fs)
-    print(f"\n=== 實驗 3：山本由伸共軌效應 ===")
-    print(f"FF vs CU: 決策點 {tun_cu['dist_decision_cm']:.2f} cm -> 本壘 {tun_cu['dist_plate_cm']:.2f} cm (剩餘 {tun_cu['remaining_time_ms']:.1f} ms)")
-    print(f"FF vs FS: 決策點 {tun_fs['dist_decision_cm']:.2f} cm -> 本壘 {tun_fs['dist_plate_cm']:.2f} cm (剩餘 {tun_fs['remaining_time_ms']:.1f} ms)")
+    print("\n=== 實驗 3：山本由伸共軌效應 ===")
+    print(
+        f"FF vs CU (理想共軌): 決策點 {tun_cu['dist_decision_cm']:.2f} cm -> 本壘 {tun_cu['dist_plate_cm']:.2f} cm "
+        f"(剩餘 FF={tun_cu['remaining_time_a_ms']:.1f} ms / CU={tun_cu['remaining_time_b_ms']:.1f} ms) | "
+        f"自然共放球: {tun_cu['untuned_dist_decision_cm']:.2f} -> {tun_cu['untuned_dist_plate_cm']:.2f} cm "
+        f"(分離倍率 {tun_cu['separation_ratio']:.2f}×)"
+    )
+    print(
+        f"FF vs FS (理想共軌): 決策點 {tun_fs['dist_decision_cm']:.2f} cm -> 本壘 {tun_fs['dist_plate_cm']:.2f} cm "
+        f"(剩餘 FF={tun_fs['remaining_time_a_ms']:.1f} ms / FS={tun_fs['remaining_time_b_ms']:.1f} ms) | "
+        f"自然共放球: {tun_fs['untuned_dist_decision_cm']:.2f} -> {tun_fs['untuned_dist_plate_cm']:.2f} cm "
+        f"(分離倍率 {tun_fs['separation_ratio']:.2f}×)"
+    )
     print("已輸出圖 7。全部結果已儲存於 figures/ 與 data/processed/！")
 
 

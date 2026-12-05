@@ -124,7 +124,9 @@ def back_extrapolate_release(df: pd.DataFrame) -> pd.DataFrame:
 
     dt0 = np.empty(len(out), dtype=float)
     for i in range(len(out)):
-        if abs(ay[i]) < 1e-9:
+        if abs(dy[i]) < 1e-12:
+            dt0[i] = 0.0
+        elif abs(ay[i]) < 1e-9:
             dt0[i] = dy[i] / vy0[i]
         else:
             # 0.5 * ay * t^2 + vy0 * t - dy = 0
@@ -146,11 +148,12 @@ def back_extrapolate_release(df: pd.DataFrame) -> pd.DataFrame:
 
 def to_si(df: pd.DataFrame, pitcher_key: str) -> pd.DataFrame:
     """英制轉 SI，輸出符合 pitches_si.csv 欄位契約的 DataFrame。"""
-    ext_ft = (
-        df["release_extension"].to_numpy(dtype=float)
-        if "release_extension" in df.columns and df["release_extension"].notna().all()
-        else (MOUND_TO_PLATE_FT - df["release_pos_y"].to_numpy(dtype=float))
-    )
+    fallback_ext = MOUND_TO_PLATE_FT - df["release_pos_y"].to_numpy(dtype=float)
+    if "release_extension" in df.columns:
+        ext_ft = df["release_extension"].to_numpy(dtype=float)
+        ext_ft = np.where(np.isnan(ext_ft), fallback_ext, ext_ft)
+    else:
+        ext_ft = fallback_ext
 
     si = pd.DataFrame({
         "pitcher": pitcher_key,
