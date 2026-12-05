@@ -46,8 +46,8 @@ def _build_demo_sweeper_specs() -> dict[str, dict]:
             "eta_opt": 0.3422,
             "real_pfx_x_cm": 38.10,
             "real_pfx_z_cm": 9.14,
-            "inferred_axis_deg": 105.0,
-            "delta_phi_deg": 39.03,
+            "inferred_axis_deg": 97.2,
+            "delta_phi_deg": 30.71,
         },
         {
             "pitcher": "teng",
@@ -60,8 +60,8 @@ def _build_demo_sweeper_specs() -> dict[str, dict]:
             "eta_opt": 0.3492,
             "real_pfx_x_cm": 38.40,
             "real_pfx_z_cm": 2.44,
-            "inferred_axis_deg": 93.9,
-            "delta_phi_deg": 35.92,
+            "inferred_axis_deg": 87.0,
+            "delta_phi_deg": 29.49,
         },
     ]
 
@@ -124,7 +124,7 @@ def main():
     summary_df = build_sweeper_ssw_summary(specs)
     out_csv = PROCESSED_DIR / "sweeper_ssw_sim_summary.csv"
     out_csv.parent.mkdir(parents=True, exist_ok=True)
-    summary_df.to_csv(out_csv, index=False)
+    summary_df.to_csv(out_csv, index=False, lineterminator="\n")
 
     out_fig = plot_sweeper_ssw_static(specs)
 

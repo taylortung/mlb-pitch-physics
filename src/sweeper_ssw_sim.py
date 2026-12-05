@@ -421,87 +421,103 @@ def _sample_catcher_state_at_time(sim: dict, t: float) -> tuple[np.ndarray, floa
 
 
 def _scale_to_markersize(scale: float) -> float:
-    """將針孔透視倍率映射為視覺球體半徑（遠端約 4.8 pt，本壘板 14.5 pt）。"""
-    return float(np.clip(3.6 + 11.0 * scale, 4.5, 15.0))
+    """將針孔透視倍率映射為視覺球體半徑（遠端約 6.5 pt，本壘板 19.5 pt，突顯進壘重點）。"""
+    return float(np.clip(5.0 + 14.5 * scale, 6.0, 19.8))
 
 
 def _draw_catcher_scene(ax) -> None:
-    """繪製真實捕手視角場景：投球道透視地板、遠端投手板、前景本壘板與 1:1 九宮格好球帶。"""
+    """繪製聚焦放大版捕手視角場景：1:1 大好球帶、透視投球走廊、遠端投手板與本壘板寬度基準座。"""
     ax.set_facecolor("#FAFBFD")
 
-    # 遠景地平線參考（眼高 z = 0.85 m）與遠端投手丘投球板（y = 18.44 m, h = 0.254 m）
-    ax.axhline(Z_EYE * 100.0, color="#EAECEF", lw=0.9, zorder=0)
+    # 遠景視平線參考（眼高 z = 0.85 m）
+    ax.axhline(Z_EYE * 100.0, color="#E8ECF2", lw=1.0, zorder=0)
 
-    # 投球土道透視梯形（左右寬各 0.90 m，由本壘 y=0 延伸至投手板 y=18.44 m）
+    # 投球土道透視梯形（y = 3.5 m ~ 18.44 m，柔和襯托縱深感）
     lane_x = np.array([-0.90, 0.90, 0.90, -0.90])
-    lane_y = np.array([Y_PLATE, Y_PLATE, 18.44, 18.44])
+    lane_y = np.array([3.5, 3.5, 18.44, 18.44])
     lane_z = np.array([0.0, 0.0, 0.254, 0.254])
     lx, lz, _ = _project_catcher_view(lane_x, lane_y, lane_z)
-    ax.add_patch(Polygon(np.column_stack([lx, lz]), closed=True, facecolor="#F3ECE2", edgecolor="none", alpha=0.55, zorder=0))
-    ax.plot([lx[0], lx[3]], [lz[0], lz[3]], color="#C8B9A6", lw=1.0, zorder=1)
-    ax.plot([lx[1], lx[2]], [lz[1], lz[2]], color="#C8B9A6", lw=1.0, zorder=1)
+    ax.add_patch(Polygon(np.column_stack([lx, lz]), closed=True, facecolor="#F4EFE6", edgecolor="none", alpha=0.52, zorder=0))
+    ax.plot([lx[0], lx[3]], [lz[0], lz[3]], color="#CFC2B2", lw=1.1, zorder=1)
+    ax.plot([lx[1], lx[2]], [lz[1], lz[2]], color="#CFC2B2", lw=1.1, zorder=1)
 
-    # 深度距離導引線（y = 5, 10, 15 m）增強縱深感，標籤放左側避免與右移軌跡重疊
-    for d_m in [5.0, 10.0, 15.0]:
+    # 深度距離導引線（y = 6, 10, 15 m）增強縱深感
+    for d_m in [6.0, 10.0, 15.0]:
         z_ground = 0.254 * max(0.0, (d_m - 12.0) / 6.44)
         gx, gz, _ = _project_catcher_view(np.array([-0.90, 0.90]), np.array([d_m, d_m]), np.array([z_ground, z_ground]))
-        ax.plot(gx, gz, color="#D8CFC2", ls=":", lw=0.9, zorder=1)
-        ax.text(gx[0] - 1.2, gz[0], f"{d_m:.0f} m", fontsize=7.5, color="#8D8276", va="center", ha="right")
+        ax.plot(gx, gz, color="#D6CCC0", ls=":", lw=1.0, zorder=1)
+        ax.text(gx[0] - 0.8, gz[0] + 0.6, f"{d_m:.0f} m", fontsize=8.2, color="#7D7266", va="bottom", ha="right", fontweight="bold")
 
     # 遠端投手板（寬 0.61 m，位於 y = 18.44 m, z = 0.254 m）
     rx, rz, _ = _project_catcher_view(np.array([-0.305, 0.305]), np.array([18.44, 18.44]), np.array([0.254, 0.254]))
-    ax.plot(rx, rz, color="#444444", lw=3.5, solid_capstyle="butt", zorder=2)
-    ax.text(rx[0] - 1.2, rz[0], "投手板 (18.44 m)", fontsize=7.6, color="#666666", ha="right", va="center", zorder=2)
+    ax.plot(rx, rz, color="#444444", lw=4.2, solid_capstyle="butt", zorder=2)
+    ax.text(rx[0] - 1.2, rz[0], "投手板 (18.44 m)", fontsize=8.5, color="#555555", ha="right", va="center", fontweight="bold", zorder=2)
 
-    # 前景本壘板五邊形（位於地面 z = 0，y ∈ [0, Y_PLATE]）
-    hp_x = np.array([0.0, 0.216, 0.216, -0.216, -0.216])
-    hp_y = np.array([0.0, 0.216, Y_PLATE, Y_PLATE, 0.216])
-    hp_z = np.zeros(5)
-    px_hp, pz_hp, _ = _project_catcher_view(hp_x, hp_y, hp_z)
-    ax.add_patch(Polygon(np.column_stack([px_hp, pz_hp]), closed=True, facecolor="white", edgecolor="#444444", lw=1.6, zorder=2))
-
-    # 好球帶 1:1 真實公分框架（y = Y_PLATE 處 scale = 1.0）
+    # 好球帶 1:1 真實公分框架（y = Y_PLATE 處 scale = 1.0，寬 43.2 cm × 高 61.0 cm）
     sz_left, sz_right = -21.6, 21.6
     sz_bot, sz_top = 46.0, 107.0
     ax.add_patch(
         Polygon(
             [[sz_left, sz_bot], [sz_right, sz_bot], [sz_right, sz_top], [sz_left, sz_top]],
-            closed=True, facecolor="#FFFFFF", edgecolor="#222222", lw=1.5, ls="--", alpha=0.45, zorder=1,
+            closed=True, facecolor="#FFFFFF", edgecolor="none", alpha=0.68, zorder=1,
         )
     )
-    ax.plot([sz_left, sz_right, sz_right, sz_left, sz_left], [sz_bot, sz_bot, sz_top, sz_top, sz_bot],
-            color="#222222", ls="--", lw=1.4, zorder=2, label="好球帶（43.2 × 61.0 cm）")
-    # 淡色九宮格輔助線
+    ax.plot(
+        [sz_left, sz_right, sz_right, sz_left, sz_left],
+        [sz_bot, sz_bot, sz_top, sz_top, sz_bot],
+        color="#1A1A1A", ls="--", lw=2.3, zorder=3, label="好球帶（43.2 × 61.0 cm）",
+    )
+    ax.text(
+        0.0, sz_top + 1.6, "好球帶 (寬 43.2 × 高 61.0 cm)",
+        fontsize=9.6, fontweight="bold", color="#222222", ha="center", va="bottom", zorder=4,
+    )
+    # 清晰九宮格輔助線
     for x_grid in [sz_left + (sz_right - sz_left) / 3.0, sz_left + 2.0 * (sz_right - sz_left) / 3.0]:
-        ax.plot([x_grid, x_grid], [sz_bot, sz_top], color="#B0B8C4", ls=":", lw=0.8, zorder=1)
+        ax.plot([x_grid, x_grid], [sz_bot, sz_top], color="#AAB4C2", ls=":", lw=1.05, zorder=2)
     for z_grid in [sz_bot + (sz_top - sz_bot) / 3.0, sz_bot + 2.0 * (sz_top - sz_bot) / 3.0]:
-        ax.plot([sz_left, sz_right], [z_grid, z_grid], color="#B0B8C4", ls=":", lw=0.8, zorder=1)
+        ax.plot([sz_left, sz_right], [z_grid, z_grid], color="#AAB4C2", ls=":", lw=1.05, zorder=2)
 
-    ax.set_xlim(-46, 52)
-    ax.set_ylim(-20, 118)
+    # 好球帶正下方 1:1 等寬本壘板基準座（避免拉到 z=-20 壓縮畫面，同時清楚對齊 ±21.6 cm 邊界）
+    hp_poly = np.array([
+        [sz_left, 32.2],
+        [sz_right, 32.2],
+        [sz_right, 29.2],
+        [0.0, 25.6],
+        [sz_left, 29.2],
+    ])
+    ax.plot([sz_left, sz_left], [32.2, sz_bot], color="#999999", ls=":", lw=1.0, zorder=1)
+    ax.plot([sz_right, sz_right], [32.2, sz_bot], color="#999999", ls=":", lw=1.0, zorder=1)
+    ax.add_patch(Polygon(hp_poly, closed=True, facecolor="white", edgecolor="#333333", lw=1.9, zorder=3))
+    ax.text(0.0, 29.3, "本壘板 (43.2 cm)", fontsize=8.4, fontweight="bold", color="#333333", ha="center", va="center", zorder=4)
+
+    # 聚焦放大好球帶與重點變化區（保留左右標註框安全邊距，高 DPI 窄視窗亦不貼框）
+    ax.set_xlim(-46.5, 48.5)
+    ax.set_ylim(23.5, 113.5)
     ax.set_aspect("equal", adjustable="box")
-    ax.set_xlabel("本壘板水平位置 plate_x (cm，捕手視角 +x 朝一壘側)")
-    ax.set_ylabel("本壘板離地高度 plate_z (cm)")
-    ax.grid(alpha=0.18)
+    ax.set_xlabel("本壘板水平位置 plate_x (cm，捕手視角 +x 朝一壘側)", fontsize=10.6, fontweight="bold")
+    ax.set_ylabel("本壘板離地高度 plate_z (cm)", fontsize=10.6, fontweight="bold")
+    ax.tick_params(axis="both", labelsize=9.6)
+    ax.grid(alpha=0.20)
 
 
 def plot_sweeper_ssw_static(specs: dict[str, dict], out_path: Path | None = None) -> Path:
-    """輸出單一張捕手視角透視靜態對比圖（300 DPI PNG）。"""
+    """輸出單一張聚焦放大版捕手視角透視靜態對比圖（300 DPI PNG）。"""
     setup_matplotlib()
     if out_path is None:
         out_path = FIG_DIR / "fig_sweeper_ssw_comparison.png"
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     pair = run_pair_simulation(specs, ssw_scale=1.0, eta_mult=1.0, align_release=False, include_eta1=False)
-    fig = plt.figure(figsize=(11.6, 7.0))
-    ax = fig.add_axes([0.07, 0.10, 0.52, 0.80])
-    fig.suptitle(REPORT_TITLE, fontsize=12.8, fontweight="bold", y=0.965)
+    fig = plt.figure(figsize=(13.8, 7.9))
+    ax = fig.add_axes([0.055, 0.095, 0.545, 0.815])
+    fig.suptitle(REPORT_TITLE, fontsize=14.2, fontweight="bold", y=0.968)
     _draw_catcher_scene(ax)
 
-    summary_lines = []
-    callouts = {
-        "ohtani": {"text_dx": -17.5, "text_dz": 1.0, "ha": "right"},
-        "teng": {"text_dx": +17.5, "text_dz": 0.0, "ha": "left"},
+    summary_blocks = []
+    # 將重點標註框固定配置於好球帶左右外側空白帶，字體放大且絕不遮擋軌跡與深度線
+    callout_Targets = {
+        "ohtani": {"box_x": -23.0, "box_z": 49.5, "ha": "right"},
+        "teng": {"box_x": +23.0, "box_z": 64.5, "ha": "left"},
     }
 
     for p in SWEEPER_PITCHERS:
@@ -512,55 +528,59 @@ def plot_sweeper_ssw_static(specs: dict[str, dict], out_path: Path | None = None
         pr_no = item["no_ssw"]["proj_series"]
         pr_yes = item["with_ssw"]["proj_series"]
 
-        # 遠端放球點星號標記
-        ax.scatter([pr_yes[0, 0]], [pr_yes[0, 1]], marker="*", s=110, color=c, edgecolor="black", lw=0.8, zorder=5)
+        # 遠端放球點星號標記（放大）
+        ax.scatter([pr_yes[0, 0]], [pr_yes[0, 1]], marker="*", s=185, color=c, edgecolor="black", lw=0.9, zorder=5)
 
-        # 無 SSW（虛線＋空心）與有 SSW（粗實線＋實心）透視軌跡
-        ax.plot(pr_no[:, 0], pr_no[:, 1], color=c, ls="--", lw=2.0, alpha=0.88, zorder=4)
+        # 無 SSW（粗虛線＋大空心點）與有 SSW（特粗實線＋大實心點）透視軌跡
+        ax.plot(pr_no[:, 0], pr_no[:, 1], color=c, ls="--", lw=2.6, alpha=0.90, zorder=4)
         ax.plot(
-            pr_yes[:, 0], pr_yes[:, 1], color=c, ls="-", lw=2.8, zorder=5,
-            label=f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, {sp['spin_axis_deg']:.0f}°, Δφ={sp['delta_phi_deg']:+.1f}°）",
+            pr_yes[:, 0], pr_yes[:, 1], color=c, ls="-", lw=3.8, zorder=5,
+            label=f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, 轉軸 {sp['spin_axis_deg']:.0f}°, Δφ={sp['delta_phi_deg']:+.1f}°）",
         )
 
         nx, nz = float(pr_no[-1, 0]), float(pr_no[-1, 1])
         yx, yz = float(pr_yes[-1, 0]), float(pr_yes[-1, 1])
-        ax.scatter([nx], [nz], s=140, marker=m, facecolors="white", edgecolor=c, lw=2.2, zorder=6)
-        ax.scatter([yx], [yz], s=165, marker=m, color=c, edgecolor="black", lw=1.4, zorder=7)
+        ax.scatter([nx], [nz], s=230, marker=m, facecolors="white", edgecolor=c, lw=2.6, zorder=6)
+        ax.scatter([yx], [yz], s=285, marker=m, color=c, edgecolor="black", lw=1.7, zorder=7)
         ax.annotate(
             "", xy=(yx, yz), xytext=(nx, nz),
-            arrowprops=dict(arrowstyle="-|>,head_width=0.45,head_length=0.75", color=c, lw=2.3, shrinkA=6, shrinkB=7),
+            arrowprops=dict(arrowstyle="-|>,head_width=0.55,head_length=0.88", color=c, lw=3.0, shrinkA=7, shrinkB=8),
             zorder=8,
         )
 
-        co = callouts[p]
+        co = callout_Targets[p]
         mid_x, mid_z = 0.5 * (nx + yx), 0.5 * (nz + yz)
         ax.annotate(
-            f"{sp['short_zh']} SSW\nΔz={item['ssw_dz_cm']:+.1f} cm\nΔx={item['ssw_dx_cm']:+.1f} cm",
+            f"{sp['short_zh']} SSW 淨效應\n升力 Δz = {item['ssw_dz_cm']:+.1f} cm\n橫移 Δx = {item['ssw_dx_cm']:+.1f} cm",
             xy=(mid_x, mid_z),
-            xytext=(mid_x + co["text_dx"], mid_z + co["text_dz"]),
-            ha=co["ha"], va="center", fontsize=8.3, fontweight="bold", color=c,
-            bbox=dict(boxstyle="round,pad=0.28", fc="white", ec=c, alpha=0.94),
-            arrowprops=dict(arrowstyle="->", color=c, lw=1.1, ls=":"),
+            xytext=(co["box_x"], co["box_z"]),
+            ha=co["ha"], va="center", fontsize=9.6, fontweight="bold", color=c,
+            bbox=dict(boxstyle="round,pad=0.34", fc="white", ec=c, lw=1.7, alpha=0.96),
+            arrowprops=dict(arrowstyle="->", color=c, lw=1.5, ls="--"),
             zorder=9,
         )
 
-        summary_lines.append(
-            f"{sp['short_zh']} ST：\n"
-            f"  無 SSW 進壘 ({nx:+.1f}, {nz:.1f}) cm\n"
-            f"  有 SSW 進壘 ({yx:+.1f}, {yz:.1f}) cm\n"
-            f"  SSW 總差異 {item['ssw_dist_cm']:.1f} cm（升力 {item['ssw_dz_cm']:+.1f} cm）"
+        summary_blocks.append(
+            f"■ {sp['name_zh']} ST（N = {sp['n_pitches']}，η_eff = {sp['eta_opt']*100:.1f}%）\n"
+            f"   • 初速 {sp['v0_m_s']:.1f} m/s ｜ 轉速 {sp['spin_rpm']:.0f} rpm ｜ 夾角差 Δφ = {sp['delta_phi_deg']:+.1f}°\n"
+            f"   • 無 SSW 進壘：({nx:+.1f}, {nz:.1f}) cm\n"
+            f"   • 有 SSW 進壘：({yx:+.1f}, {yz:.1f}) cm\n"
+            f"   ★ SSW 總位移差：{item['ssw_dist_cm']:.1f} cm（垂直拉抬 {item['ssw_dz_cm']:+.1f} cm）"
         )
 
-    ax.plot([], [], color="#444444", ls="-", lw=2.6, label="實線 / 實心：有 SSW（含縫線尾流效應）")
-    ax.plot([], [], color="#444444", ls="--", lw=2.0, label="虛線 / 空心：無 SSW（僅馬格努斯，$\\eta_{\\mathrm{eff}} \\approx 0.35$）")
-    ax.scatter([], [], s=95, marker="*", color="#666666", edgecolor="black", label="遠端放球點 ($y \\approx 16.4$ m)")
+    ax.plot([], [], color="#333333", ls="-", lw=3.5, label="實線 / 實心：有 SSW（含縫線尾流效應）")
+    ax.plot([], [], color="#333333", ls="--", lw=2.5, label="虛線 / 空心：無 SSW（僅馬格努斯，$\\eta_{\\mathrm{eff}} \\approx 0.35$）")
+    ax.scatter([], [], s=140, marker="*", color="#666666", edgecolor="black", label="遠端放球點 ($y \\approx 16.5$ m)")
 
-    ax.legend(loc="upper left", bbox_to_anchor=(1.04, 0.99), fontsize=8.3, frameon=True)
+    ax.legend(
+        loc="upper left", bbox_to_anchor=(1.035, 1.00),
+        fontsize=9.5, frameon=True, facecolor="white", edgecolor="#C8D0DC", borderpad=0.65, labelspacing=0.55,
+    )
     ax.text(
-        1.04, 0.54,
-        "進壘點與 SSW 差異量化摘要\n" + "\n".join(summary_lines),
-        transform=ax.transAxes, ha="left", va="top", fontsize=8.4,
-        bbox=dict(boxstyle="round,pad=0.40", fc="#FFFDF8", ec="#C8C8C8", alpha=0.96),
+        1.035, 0.61,
+        "【重點物理量化對照摘要】\n\n" + "\n\n".join(summary_blocks),
+        transform=ax.transAxes, ha="left", va="top", fontsize=9.5, linespacing=1.42,
+        bbox=dict(boxstyle="round,pad=0.52", fc="#FFFDF7", ec="#B8C4D4", lw=1.4, alpha=0.98),
     )
 
     fig.savefig(out_path, dpi=300)
@@ -578,23 +598,23 @@ def _create_catcher_anim_artists(ax, specs: dict[str, dict]) -> dict:
         c = sp["color"]
         m = sp["marker"]
 
-        (rel_star,) = ax.plot([], [], marker="*", ms=10.5, mfc=c, mec="black", mew=0.8, ls="None", zorder=4)
-        (bg_e1,) = ax.plot([], [], color=c, ls=":", lw=1.3, alpha=0.45, zorder=2)
-        (dot_e1,) = ax.plot([], [], marker=m, ms=9.5, mfc="white", mec=c, mew=1.6, ls="None", zorder=4)
-        (bg_no,) = ax.plot([], [], color=c, ls=":", lw=1.0, alpha=0.30, zorder=2)
-        (bg_yes,) = ax.plot([], [], color=c, ls=":", lw=1.0, alpha=0.30, zorder=2)
-        (line_no,) = ax.plot([], [], color=c, ls="--", lw=2.0, alpha=0.88, zorder=4)
+        (rel_star,) = ax.plot([], [], marker="*", ms=13.5, mfc=c, mec="black", mew=0.9, ls="None", zorder=4)
+        (bg_e1,) = ax.plot([], [], color=c, ls=":", lw=1.6, alpha=0.50, zorder=2)
+        (dot_e1,) = ax.plot([], [], marker=m, ms=11.5, mfc="white", mec=c, mew=2.0, ls="None", zorder=4)
+        (bg_no,) = ax.plot([], [], color=c, ls=":", lw=1.2, alpha=0.32, zorder=2)
+        (bg_yes,) = ax.plot([], [], color=c, ls=":", lw=1.2, alpha=0.32, zorder=2)
+        (line_no,) = ax.plot([], [], color=c, ls="--", lw=2.5, alpha=0.90, zorder=4)
         (line_yes,) = ax.plot(
-            [], [], color=c, ls="-", lw=2.8, zorder=5,
-            label=f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, {sp['spin_axis_deg']:.0f}°）",
+            [], [], color=c, ls="-", lw=3.6, zorder=5,
+            label=f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, 轉軸 {sp['spin_axis_deg']:.0f}°, Δφ={sp['delta_phi_deg']:+.1f}°）",
         )
-        (conn,) = ax.plot([], [], color=c, ls="-", lw=1.9, alpha=0.85, zorder=6)
-        (ball_no,) = ax.plot([], [], marker=m, ms=6.0, mfc="white", mec=c, mew=2.1, ls="None", zorder=7)
-        (ball_yes,) = ax.plot([], [], marker=m, ms=6.0, mfc=c, mec="black", mew=1.2, ls="None", zorder=8)
+        (conn,) = ax.plot([], [], color=c, ls="-", lw=2.4, alpha=0.88, zorder=6)
+        (ball_no,) = ax.plot([], [], marker=m, ms=7.5, mfc="white", mec=c, mew=2.4, ls="None", zorder=7)
+        (ball_yes,) = ax.plot([], [], marker=m, ms=7.5, mfc=c, mec="black", mew=1.4, ls="None", zorder=8)
         end_tag = ax.text(
-            0.0, 0.0, "", fontsize=8.0, fontweight="bold", color=c, ha="center", va="center",
-            bbox=dict(boxstyle="round,pad=0.22", fc="white", ec=c, alpha=0.92),
-            visible=False, zorder=9,
+            0.0, 0.0, "", fontsize=8.6, fontweight="bold", color=c, ha="center", va="center",
+            bbox=dict(boxstyle="round,pad=0.26", fc="white", ec=c, lw=1.5, alpha=0.95),
+            visible=False, clip_on=True, zorder=9,
         )
 
         pitcher_artists[p] = {
@@ -611,13 +631,16 @@ def _create_catcher_anim_artists(ax, specs: dict[str, dict]) -> dict:
             "end_tag": end_tag,
         }
 
-    ax.plot([], [], color="#444444", ls="-", lw=2.5, label="實線 / 實心：有 SSW（含縫線尾流效應）")
-    ax.plot([], [], color="#444444", ls="--", lw=2.0, label="虛線 / 空心：無 SSW（僅馬格努斯力）")
-    ax.legend(loc="upper left", bbox_to_anchor=(1.04, 0.99), fontsize=8.1, frameon=True)
+    ax.plot([], [], color="#333333", ls="-", lw=3.4, label="實線 / 實心：有 SSW（含縫線尾流效應）")
+    ax.plot([], [], color="#333333", ls="--", lw=2.4, label="虛線 / 空心：無 SSW（僅馬格努斯力）")
+    ax.legend(
+        loc="upper left", bbox_to_anchor=(1.035, 1.00),
+        fontsize=9.2, frameon=True, facecolor="white", edgecolor="#C8D0DC", borderpad=0.6, labelspacing=0.5,
+    )
 
     hud = ax.text(
-        1.04, 0.56, "", transform=ax.transAxes, ha="left", va="top", fontsize=8.3,
-        bbox=dict(boxstyle="round,pad=0.40", fc="#F7F9FC", ec="#B0C4DE", alpha=0.96),
+        1.035, 0.62, "", transform=ax.transAxes, ha="left", va="top", fontsize=9.5, linespacing=1.40,
+        bbox=dict(boxstyle="round,pad=0.50", fc="#F7F9FC", ec="#9EB4CC", lw=1.4, alpha=0.97),
         zorder=9,
     )
     return {"pitchers": pitcher_artists, "hud": hud}
@@ -673,14 +696,15 @@ def _render_catcher_frame(
 ) -> tuple:
     """更新單一物理時刻 t_curr（s）的捕手視角透視影格並回傳 Artists。"""
     hud_lines = [
+        "【即時物理狀態儀表板】",
         f"飛行時間 t = {t_curr * 1000.0:5.1f} ms",
-        f"SSW 強度 = {ssw_scale * 100:.0f}%  |  η 倍率 = {eta_mult:.2f}×",
+        f"SSW 強度 = {ssw_scale * 100:.0f}% ｜ η 倍率 = {eta_mult:.2f}×",
         "",
     ]
 
-    tag_offsets = {
-        "ohtani": (-15.0, 0.0, "right"),
-        "teng": (+15.0, 0.0, "left"),
+    tag_positions = {
+        "ohtani": (-22.6, 49.5, "right"),
+        "teng": (+22.6, 64.5, "left"),
     }
 
     for p in active_pitchers:
@@ -711,16 +735,19 @@ def _render_catcher_frame(
         dz_now = (s_yes[2] - s_no[2]) * 100.0
         dx_now = (s_yes[0] - s_no[0]) * 100.0
         hud_lines.append(
-            f"{sp['short_zh']} ST（y={s_yes[1]:4.1f} m）\n"
-            f"  SSW 差異：Δx={dx_now:+5.1f}, Δz={dz_now:+5.1f} cm\n"
-            f"  有 SSW 座標：({s_yes[0]*100:+5.1f}, {s_yes[2]*100:4.1f}) cm"
+            f"■ {sp['name_zh']} ST（距本壘 y = {s_yes[1]:4.1f} m）\n"
+            f"   ★ SSW 偏移：Δz = {dz_now:+5.1f} cm, Δx = {dx_now:+5.1f} cm\n"
+            f"   • 有 SSW 位置：({s_yes[0]*100:+5.1f}, {s_yes[2]*100:4.1f}) cm\n"
+            f"   • 無 SSW 位置：({s_no[0]*100:+5.1f}, {s_no[2]*100:4.1f}) cm"
         )
 
         if arr_no and arr_yes:
-            tx_off, tz_off, ha_align = tag_offsets[p]
-            pa["end_tag"].set_position((0.5 * (x_no + x_yes) + tx_off, 0.5 * (z_no + z_yes) + tz_off))
+            tx_pos, tz_pos, ha_align = tag_positions[p]
+            pa["end_tag"].set_position((tx_pos, tz_pos))
             pa["end_tag"].set_ha(ha_align)
-            pa["end_tag"].set_text(f"{sp['short_zh']} SSW\nΔz={item['ssw_dz_cm']:+.1f} cm")
+            pa["end_tag"].set_text(
+                f"{sp['short_zh']} SSW 結算\nΔz = {item['ssw_dz_cm']:+.1f} cm\nΔx = {item['ssw_dx_cm']:+.1f} cm"
+            )
             pa["end_tag"].set_visible(True)
         else:
             pa["end_tag"].set_visible(False)
@@ -740,20 +767,23 @@ def save_sweeper_ssw_animation_gif(
     n_frames: int = 70,
     pause_frames: int = 25,
 ) -> Path:
-    """匯出單一捕手視角透視圖之大谷翔平 vs. 鄧愷威 Sweeper 動態 GIF。"""
+    """匯出聚焦放大版捕手視角之大谷翔平 vs. 鄧愷威 Sweeper 動態 GIF。"""
     setup_matplotlib()
     if out_path is None:
         out_path = FIG_DIR / "fig_sweeper_ssw_animation.gif"
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     pair_res = run_pair_simulation(specs, ssw_scale=1.0, eta_mult=1.0, align_release=False, include_eta1=False)
-    fig = plt.figure(figsize=(11.4, 6.8))
-    ax = fig.add_axes([0.07, 0.10, 0.52, 0.80])
-    fig.suptitle(REPORT_TITLE, fontsize=12.6, fontweight="bold", y=0.965)
+    fig = plt.figure(figsize=(13.6, 7.7))
+    ax = fig.add_axes([0.055, 0.095, 0.545, 0.815])
+    fig.suptitle(REPORT_TITLE, fontsize=13.8, fontweight="bold", y=0.968)
     artists = _create_catcher_anim_artists(ax, specs)
     _configure_catcher_backgrounds(artists, pair_res, SWEEPER_PITCHERS, include_eta1=False)
 
-    t_end = max(float(pair_res[p]["with_ssw"]["flight_time"]) for p in SWEEPER_PITCHERS)
+    t_end = max(
+        max(float(pair_res[p]["with_ssw"]["flight_time"]), float(pair_res[p]["no_ssw"]["flight_time"]))
+        for p in SWEEPER_PITCHERS
+    )
     t_schedule = np.concatenate([
         np.linspace(0.0, t_end, n_frames),
         np.full(pause_frames, t_end),
@@ -773,14 +803,14 @@ def launch_interactive_sweeper_ssw_simulator(
     default_mode: str = "both",
     show: bool = True,
 ):
-    """開啟單一捕手視角透視圖之即時互動 Sweeper SSW 動態模擬視窗。"""
+    """開啟聚焦放大版捕手視角之即時互動 Sweeper SSW 動態模擬視窗（底欄防重疊設計）。"""
     setup_matplotlib()
     if default_mode not in MODE_LABELS:
         default_mode = "both"
 
-    fig = plt.figure(figsize=(11.8, 8.2))
-    ax = fig.add_axes([0.07, 0.30, 0.52, 0.62])
-    fig.suptitle(REPORT_TITLE, fontsize=12.8, fontweight="bold", y=0.965)
+    fig = plt.figure(figsize=(14.6, 8.7))
+    ax = fig.add_axes([0.045, 0.355, 0.545, 0.565])
+    fig.suptitle(REPORT_TITLE, fontsize=13.8, fontweight="bold", y=0.968)
     artists = _create_catcher_anim_artists(ax, specs)
 
     n_play = 70
@@ -831,33 +861,41 @@ def launch_interactive_sweeper_ssw_simulator(
         )
         fig.canvas.draw_idle()
 
-    # 底部四欄控制列
+    # 底部四欄控制列（預留充足垂直與水平間距，高 DPI 窄視窗下亦零重疊）
     mode_list = list(MODE_LABELS.values())
-    ax_mode = fig.add_axes([0.05, 0.04, 0.17, 0.19], facecolor="#F7F9FC")
-    ax_mode.set_title("顯示投手模式", fontsize=9.5, fontweight="bold")
-    radio_mode = RadioButtons(ax_mode, mode_list, active=mode_list.index(MODE_LABELS[default_mode]))
+    ax_mode = fig.add_axes([0.04, 0.035, 0.155, 0.185], facecolor="#F7F9FC")
+    ax_mode.set_title("顯示投手模式", fontsize=9.6, fontweight="bold", pad=6)
+    radio_mode = RadioButtons(
+        ax_mode,
+        mode_list,
+        active=mode_list.index(MODE_LABELS[default_mode]),
+        label_props={"fontsize": [9.5]},
+    )
 
-    ax_ssw = fig.add_axes([0.34, 0.165, 0.24, 0.035])
+    ax_ssw = fig.add_axes([0.385, 0.155, 0.195, 0.034])
     slider_ssw = Slider(ax_ssw, "SSW 縫線尾流強度 (%)", 0.0, 150.0, valinit=100.0, valstep=5.0)
+    slider_ssw.label.set_fontsize(9.5)
 
-    ax_eta = fig.add_axes([0.34, 0.10, 0.24, 0.035])
+    ax_eta = fig.add_axes([0.385, 0.075, 0.195, 0.034])
     slider_eta = Slider(ax_eta, "旋轉效率 η 倍率", 0.50, 2.00, valinit=1.00, valstep=0.05)
+    slider_eta.label.set_fontsize(9.5)
 
-    ax_opts = fig.add_axes([0.62, 0.055, 0.20, 0.165], facecolor="#F7F9FC")
-    ax_opts.set_title("對照設定", fontsize=9.2, fontweight="bold")
+    ax_opts = fig.add_axes([0.65, 0.035, 0.185, 0.185], facecolor="#F7F9FC")
+    ax_opts.set_title("對照設定", fontsize=9.6, fontweight="bold", pad=6)
     check_opts = CheckButtons(
         ax_opts,
         ["對齊共同放球點", "顯示純馬格努斯 (η=1)"],
         [state["align_release"], state["include_eta1"]],
+        label_props={"fontsize": [9.4]},
     )
 
-    ax_toggle = fig.add_axes([0.85, 0.165, 0.11, 0.052])
+    ax_toggle = fig.add_axes([0.86, 0.165, 0.105, 0.052])
     btn_toggle = Button(ax_toggle, "暫停")
 
-    ax_replay = fig.add_axes([0.85, 0.098, 0.11, 0.052])
+    ax_replay = fig.add_axes([0.86, 0.100, 0.105, 0.052])
     btn_replay = Button(ax_replay, "重播")
 
-    ax_reset = fig.add_axes([0.85, 0.031, 0.11, 0.052])
+    ax_reset = fig.add_axes([0.86, 0.035, 0.105, 0.052])
     btn_reset = Button(ax_reset, "重設參數")
 
     def _on_mode_change(lbl: str):
