@@ -1,10 +1,9 @@
-"""獨立物理模組：大谷翔平 vs. 鄧愷威 Sweeper（ST）有／無縫線尾流效應（SSW）動態比較。
+"""獨立物理模組：大谷翔平 vs. 鄧愷威 Sweeper（ST）有／無縫線尾流效應（SSW）3D 動態比較。
 
 視角與設計原則：
-- 左圖採「本壘板看向投手視角（Catcher's-Eye View，x vs. z）」，球體大小隨距離逼近動態放大。
-- 右圖採類圖 4 之動態氣動位移演化圖（pfx_x vs. pfx_z），同步呈現無 SSW（修正 Gyro Spin）
-  與有 SSW（含縫線尾流效應）之軌跡分岔，以及 2026 Statcast 實測落點分佈。
-- 一律使用 SI 制（m、m/s、rad/s、kg），僅依賴既有 `src.*` 模組，不修改任何現有程式碼。
+- 採用單一 3D 立體座標系（x 水平橫移、y 距本壘距離、z 離地高度），預設視角從本壘板後方望向投手丘，
+  同步對比大谷翔平與鄧愷威 Sweeper 在有無 SSW 下的三維軌跡與進壘差異。
+- 一律使用 SI 制，僅依賴既有 `src.*` 模組，不修改任何現有程式碼。
 """
 
 from pathlib import Path
@@ -42,6 +41,10 @@ MODE_LABELS = {
     "teng": "僅鄧愷威 ST",
 }
 LABEL_TO_MODE = {v: k for k, v in MODE_LABELS.items()}
+
+DEFAULT_ELEV = 13.0
+DEFAULT_AZIM = -76.0
+REPORT_TITLE = "大谷翔平 vs. 鄧愷威 Sweeper 軌跡模擬：縫線尾流效應（SSW）影響對比"
 
 
 def _derivatives_with_ssw(
@@ -285,8 +288,6 @@ def calibrate_sweeper_ssw_specs(df: pd.DataFrame, env: Environment | None = None
             "real_plate_z_cm": float(rep["plate_z_m"] * 100.0),
             "inferred_axis_deg": float(au_info.get("inferred_axis_deg", np.nan)),
             "delta_phi_deg": float(au_info.get("delta_phi_deg", np.nan)),
-            "scatter_pfx_x_cm": (sub["pfx_x_m"].to_numpy(dtype=float) * 100.0),
-            "scatter_pfx_z_cm": (sub["pfx_z_m"].to_numpy(dtype=float) * 100.0),
             "sim_no_ssw_default": sim_no_ssw,
             "sim_with_ssw_default": sim_with_ssw,
         }
@@ -400,24 +401,50 @@ def _sample_state_at_time(sim: dict, t: float) -> tuple[np.ndarray, np.ndarray, 
 
 
 def _perspective_marker_size(y_m: float, y0_m: float) -> float:
-    """本壘看向投手丘透視：球愈接近本壘（y 愈小），視覺尺寸愈大。"""
+    """隨球逼近本壘（y 遞減）動態放大球體視覺尺寸。"""
     span = max(y0_m - Y_PLATE, 1.0)
     progress = float(np.clip((y0_m - y_m) / span, 0.0, 1.0))
-    return 4.5 + 8.5 * (progress ** 1.55)
+    return 5.0 + 7.5 * (progress ** 1.5)
+
+
+def _style_3d_axes(ax3d) -> None:
+    """設定單一 3D 本壘望向投手座標系樣式、比例與軸標籤。"""
+    ax3d.set_box_aspect((1.15, 1.85, 1.05))
+    ax3d.view_init(elev=DEFAULT_ELEV, azim=DEFAULT_AZIM)
+    ax3d.set_xlim(-0.85, 0.45)
+    ax3d.set_ylim(0.0, 17.2)
+    ax3d.set_zlim(0.20, 1.90)
+    ax3d.set_xlabel("x (m，+x 朝一壘側)", labelpad=8)
+    ax3d.set_ylabel("y (m，距本壘距離)", labelpad=10)
+    ax3d.set_zlabel("z (m，離地高度)", labelpad=8)
+    ax3d.set_title(REPORT_TITLE, fontsize=12.0, fontweight="bold", pad=12)
+
+    # 好球帶參考框（本壘前緣 y = Y_PLATE ≈ 0.43 m）
+    ax3d.plot(
+        [-0.216, 0.216, 0.216, -0.216, -0.216],
+        [Y_PLATE] * 5,
+        [0.46, 0.46, 1.07, 1.07, 0.46],
+        color="#222222", ls="--", lw=1.2, alpha=0.72, label="好球帶 (y = 0.43 m)",
+    )
+    # 地板本壘板投影投影線輔助辨識縱深
+    ax3d.plot([0.0, 0.0], [Y_PLATE, 16.5], [0.20, 0.20], color="#BBBBBB", ls=":", lw=0.9, alpha=0.7)
 
 
 def plot_sweeper_ssw_static(specs: dict[str, dict], out_path: Path | None = None) -> Path:
-    """輸出 300 DPI 靜態圖：左為本壘看投手視角、右為類圖 4 氣動位移拆解對照。"""
+    """輸出單一張 3D 靜態比較圖（本壘望向投手丘視角，x / y / z 三軸完整呈現）。"""
     setup_matplotlib()
     if out_path is None:
         out_path = FIG_DIR / "fig_sweeper_ssw_comparison.png"
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    pair = run_pair_simulation(specs, ssw_scale=1.0, eta_mult=1.0, align_release=False, include_eta1=True)
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.8, 5.6), gridspec_kw={"width_ratios": [1.1, 1.2]})
+    pair = run_pair_simulation(specs, ssw_scale=1.0, eta_mult=1.0, align_release=False, include_eta1=False)
+    fig = plt.figure(figsize=(11.8, 6.8))
+    ax3d = fig.add_axes([0.02, 0.08, 0.64, 0.84], projection="3d")
+    _style_3d_axes(ax3d)
+    ax3d.set_title("")
+    fig.suptitle(REPORT_TITLE, fontsize=13.0, fontweight="bold", y=0.96)
 
-    # 左圖 (a)：本壘板看向投手視角 (x vs z)
-    ax1.plot([-21.6, 21.6, 21.6, -21.6, -21.6], [46, 46, 107, 107, 46], "k--", lw=1.2, alpha=0.65, label="好球帶參考框")
+    summary_lines = []
     for p in SWEEPER_PITCHERS:
         item = pair[p]
         sp = item["spec"]
@@ -426,200 +453,112 @@ def plot_sweeper_ssw_static(specs: dict[str, dict], out_path: Path | None = None
         t_no = item["no_ssw"]["trajectory"]
         t_yes = item["with_ssw"]["trajectory"]
 
-        # 放球點標記
-        ax1.scatter([t_yes[0, 1] * 100], [t_yes[0, 3] * 100], marker="*", s=110, color=c, edgecolor="k", lw=0.7, zorder=4)
-        # 無 SSW（虛線）與有 SSW（實線）
-        ax1.plot(t_no[:, 1] * 100, t_no[:, 3] * 100, color=c, ls="--", lw=1.8, alpha=0.82)
-        ax1.plot(t_yes[:, 1] * 100, t_yes[:, 3] * 100, color=c, ls="-", lw=2.5, label=f"{sp['short_zh']} ST（實線：有 SSW）")
+        # 放球點星號標記
+        ax3d.scatter([t_yes[0, 1]], [t_yes[0, 2]], [t_yes[0, 3]], marker="*", s=140, color=c, edgecolor="black", lw=0.8, zorder=6)
 
-        nx, nz = item["no_ssw"]["plate_x"] * 100, item["no_ssw"]["plate_z"] * 100
-        yx, yz = item["with_ssw"]["plate_x"] * 100, item["with_ssw"]["plate_z"] * 100
-        ax1.scatter([nx], [nz], s=110, marker=m, facecolors="white", edgecolor=c, lw=2.0, zorder=5)
-        ax1.scatter([yx], [yz], s=135, marker=m, color=c, edgecolor="k", lw=1.3, zorder=6)
-        ax1.annotate("", xy=(yx, yz), xytext=(nx, nz), arrowprops=dict(arrowstyle="->", color=c, lw=1.8, shrinkA=5, shrinkB=5))
+        # 無 SSW（虛線＋空心）與有 SSW（實線＋實心）3D 軌跡
+        ax3d.plot(t_no[:, 1], t_no[:, 2], t_no[:, 3], color=c, ls="--", lw=1.9, alpha=0.82)
+        ax3d.plot(
+            t_yes[:, 1], t_yes[:, 2], t_yes[:, 3],
+            color=c, ls="-", lw=2.6,
+            label=f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, {sp['spin_axis_deg']:.0f}°, Δφ={sp['delta_phi_deg']:+.1f}°）",
+        )
 
-    ax1.plot([], [], color="#444444", ls="--", lw=1.8, label="虛線 / 空心：無 SSW（僅馬格努斯）")
-    ax1.scatter([], [], s=85, marker="*", color="#666666", edgecolor="k", label="遠端投手放球點 ($y \\approx 16.4$ m)")
-    ax1.text(
-        0.97, 0.96,
-        f"本壘板看向投手丘視角\n大谷 SSW 垂直落差：{pair['ohtani']['ssw_dz_cm']:+.1f} cm\n鄧愷威 SSW 垂直落差：{pair['teng']['ssw_dz_cm']:+.1f} cm",
-        transform=ax1.transAxes, ha="right", va="top", fontsize=8.4,
-        bbox=dict(boxstyle="round,pad=0.35", fc="#FFFDF8", ec="#C8C8C8", alpha=0.94),
+        # 本壘進壘終點與 SSW 差異連線
+        nx, ny, nz = float(t_no[-1, 1]), float(t_no[-1, 2]), float(t_no[-1, 3])
+        yx, yy, yz = float(t_yes[-1, 1]), float(t_yes[-1, 2]), float(t_yes[-1, 3])
+        ax3d.scatter([nx], [ny], [nz], s=95, marker=m, facecolors="white", edgecolor=c, lw=2.0, zorder=6)
+        ax3d.scatter([yx], [yy], [yz], s=120, marker=m, color=c, edgecolor="black", lw=1.2, zorder=7)
+        ax3d.plot([nx, yx], [ny, yy], [nz, yz], color=c, ls="-", lw=2.1, alpha=0.95)
+
+        summary_lines.append(
+            f"{sp['short_zh']} ST：SSW 偏移 (Δx={item['ssw_dx_cm']:+.1f}, Δz={item['ssw_dz_cm']:+.1f}) cm"
+        )
+
+    ax3d.plot([], [], [], color="#444444", ls="-", lw=2.4, label="實線 / 實心：有 SSW（含縫線尾流效應）")
+    ax3d.plot([], [], [], color="#444444", ls="--", lw=1.9, label="虛線 / 空心：無 SSW（僅馬格努斯力，$\\eta_{\\mathrm{eff}} \\approx 0.35$）")
+    ax3d.scatter([], [], [], s=95, marker="*", color="#666666", edgecolor="black", label="投手放球點 ($y \\approx 16.4$ m)")
+
+    ax3d.legend(loc="upper left", bbox_to_anchor=(1.04, 0.88), fontsize=8.4, frameon=True)
+    ax3d.text2D(
+        1.04, 0.40,
+        "量化比較摘要\n" + "\n".join(summary_lines),
+        transform=ax3d.transAxes, ha="left", va="top", fontsize=8.8,
+        bbox=dict(boxstyle="round,pad=0.4", fc="#FFFDF8", ec="#C8C8C8", alpha=0.95),
     )
-    ax1.set_xlim(-84, 42)
-    ax1.set_ylim(15, 190)
-    ax1.set_xlabel("水平位置 x (cm，捕手視角 +x 朝一壘 / 向右橫掃)")
-    ax1.set_ylabel("離地高度 z (cm)")
-    ax1.set_title("(a) 本壘板看向投手視角：大谷 vs. 鄧愷威 Sweeper")
-    ax1.grid(alpha=0.25)
-    ax1.legend(loc="lower left", fontsize=7.8, frameon=True)
 
-    # 右圖 (b)：類圖 4 動態氣動位移終點對照 (pfx_x vs pfx_z)
-    for p in SWEEPER_PITCHERS:
-        item = pair[p]
-        sp = item["spec"]
-        c = sp["color"]
-        m = sp["marker"]
-        ax2.scatter(sp["scatter_pfx_x_cm"], sp["scatter_pfx_z_cm"], s=12, alpha=0.18, color=c, zorder=1)
-
-        p_no = item["no_ssw"]["pfx_series_m"] * 100.0
-        p_yes = item["with_ssw"]["pfx_series_m"] * 100.0
-        p_e1 = item["eta1"]["pfx_series_m"] * 100.0
-
-        # 階段 ① 到 ② 參考虛線
-        ax2.scatter([p_e1[-1, 0]], [p_e1[-1, 1]], s=95, marker=m, facecolors="white", edgecolor=c, lw=1.8, zorder=4)
-        ax2.annotate("", xy=(p_no[-1, 0], p_no[-1, 1]), xytext=(p_e1[-1, 0], p_e1[-1, 1]),
-                     arrowprops=dict(arrowstyle="->", color=c, ls=":", lw=1.5, shrinkA=5, shrinkB=5))
-
-        # 自原點 (0,0) 出發的完整氣動位移演化軌跡
-        ax2.plot(p_no[:, 0], p_no[:, 1], color=c, ls="--", lw=1.8, alpha=0.85)
-        ax2.plot(p_yes[:, 0], p_yes[:, 1], color=c, ls="-", lw=2.5)
-        ax2.scatter([p_no[-1, 0]], [p_no[-1, 1]], s=110, marker=m, color=c, alpha=0.5, edgecolor="k", lw=1.1, zorder=5)
-        ax2.scatter([p_yes[-1, 0]], [p_yes[-1, 1]], s=140, marker=m, color=c, edgecolor="k", lw=1.4, zorder=6,
-                    label=f"{sp['name_zh']} ({sp['spin_rpm']:.0f} rpm, {sp['spin_axis_deg']:.0f}°, Δφ={sp['delta_phi_deg']:+.1f}°)")
-        ax2.annotate("", xy=(p_yes[-1, 0], p_yes[-1, 1]), xytext=(p_no[-1, 0], p_no[-1, 1]),
-                     arrowprops=dict(arrowstyle="->", color=c, lw=2.2, shrinkA=5, shrinkB=5))
-
-    ax2.scatter([], [], s=85, marker="o", facecolors="white", edgecolor="gray", lw=1.8, label="① 純馬格努斯 (η=1)")
-    ax2.scatter([], [], s=85, marker="o", color="gray", alpha=0.5, edgecolor="k", label="② 無 SSW ($\\eta_{\\mathrm{eff}} \\approx 0.35$)")
-    ax2.scatter([], [], s=105, marker="o", color="gray", edgecolor="k", lw=1.4, label="③ 有 SSW（對齊 2026 實測）")
-    ax2.axhline(0, color="gray", lw=0.9, ls=":")
-    ax2.axvline(0, color="gray", lw=0.9, ls=":")
-    ax2.set_xlim(-4, 62)
-    ax2.set_ylim(-38, 24)
-    ax2.set_xlabel("水平誘導位移 pfx_x (cm)")
-    ax2.set_ylabel("垂直誘導位移 pfx_z (cm)")
-    ax2.set_title("(b) 類圖 4 氣動位移軌跡：無 SSW (下墜) vs. 有 SSW (上升浮力)")
-    ax2.grid(alpha=0.25)
-    ax2.legend(loc="lower left", fontsize=7.6, frameon=True)
-
-    fig.tight_layout()
     fig.savefig(out_path, dpi=300)
     plt.close(fig)
     return out_path
 
 
-def _create_anim_artists(ax1, ax2, specs: dict[str, dict]) -> dict:
-    """建立雙子圖共用的所有 matplotlib Artists（供 GIF 匯出與即時互動視窗共用）。"""
-    # 左圖 (a)：好球帶參考框與放球點 / 軌跡 / 球體
-    ax1.plot([-21.6, 21.6, 21.6, -21.6, -21.6], [46, 46, 107, 107, 46], "k--", lw=1.2, alpha=0.65, label="好球帶參考框")
-    ax1.axhline(0, color="#CCCCCC", lw=0.8)
-
-    # 右圖 (b)：2026 實測散佈點底圖 + 原點交叉線
-    scatter_bg: dict[str, object] = {}
-    for p in SWEEPER_PITCHERS:
-        sp = specs[p]
-        scatter_bg[p] = ax2.scatter(
-            sp["scatter_pfx_x_cm"], sp["scatter_pfx_z_cm"],
-            s=13, alpha=0.18, color=sp["color"], zorder=1,
-        )
-    ax2.axhline(0, color="gray", lw=0.9, ls=":")
-    ax2.axvline(0, color="gray", lw=0.9, ls=":")
-
+def _create_3d_anim_artists(ax3d, specs: dict[str, dict]) -> dict:
+    """建立單一 3D 圖共用的 matplotlib Artists（供 GIF 匯出與互動視窗共用）。"""
+    _style_3d_axes(ax3d)
+    ax3d.set_title("")
     pitcher_artists: dict[str, dict] = {}
+
     for p in SWEEPER_PITCHERS:
         sp = specs[p]
         c = sp["color"]
         m = sp["marker"]
 
-        # ax1 (Catcher's eye view x vs z)
-        (rel_star1,) = ax1.plot([], [], marker="*", ms=11.0, mfc=c, mec="black", mew=0.7, ls="None", zorder=4)
-        (bg_no1,) = ax1.plot([], [], color=c, ls=":", lw=1.0, alpha=0.30)
-        (bg_yes1,) = ax1.plot([], [], color=c, ls=":", lw=1.0, alpha=0.30)
-        (line_no1,) = ax1.plot([], [], color=c, ls="--", lw=1.8, alpha=0.82)
-        (line_yes1,) = ax1.plot([], [], color=c, ls="-", lw=2.5, label=f"{sp['short_zh']} ST（有 SSW）")
-        (conn1,) = ax1.plot([], [], color=c, ls="-", lw=1.4, alpha=0.75)
-        (ball_no1,) = ax1.plot([], [], marker=m, ms=7.0, mfc="white", mec=c, mew=2.0, ls="None", zorder=5)
-        (ball_yes1,) = ax1.plot([], [], marker=m, ms=7.0, mfc=c, mec="black", mew=1.1, ls="None", zorder=6)
-
-        # ax2 (pfx_x vs pfx_z like fig4)
-        (bg_e1_2,) = ax2.plot([], [], color=c, ls=":", lw=1.1, alpha=0.45)
-        (dot_e1_2,) = ax2.plot([], [], marker=m, ms=8.0, mfc="white", mec=c, mew=1.6, ls="None", zorder=4)
-        (bg_no2,) = ax2.plot([], [], color=c, ls=":", lw=1.0, alpha=0.28)
-        (bg_yes2,) = ax2.plot([], [], color=c, ls=":", lw=1.0, alpha=0.28)
-        (line_no2,) = ax2.plot([], [], color=c, ls="--", lw=1.8, alpha=0.85)
-        (line_yes2,) = ax2.plot([], [], color=c, ls="-", lw=2.5, label=f"{sp['name_zh']} ({sp['spin_rpm']:.0f} rpm, {sp['spin_axis_deg']:.0f}°)")
-        (conn2,) = ax2.plot([], [], color=c, ls="-", lw=1.6, alpha=0.8)
-        (ball_no2,) = ax2.plot([], [], marker=m, ms=8.5, mfc="white", mec=c, mew=2.0, ls="None", zorder=5)
-        (ball_yes2,) = ax2.plot([], [], marker=m, ms=9.5, mfc=c, mec="black", mew=1.2, ls="None", zorder=6)
+        (rel_star,) = ax3d.plot([], [], [], marker="*", ms=11.0, mfc=c, mec="black", mew=0.8, ls="None", zorder=5)
+        (bg_e1,) = ax3d.plot([], [], [], color=c, ls=":", lw=1.2, alpha=0.45)
+        (dot_e1,) = ax3d.plot([], [], [], marker=m, ms=7.0, mfc="white", mec=c, mew=1.5, ls="None", zorder=4)
+        (bg_no,) = ax3d.plot([], [], [], color=c, ls=":", lw=1.0, alpha=0.28)
+        (bg_yes,) = ax3d.plot([], [], [], color=c, ls=":", lw=1.0, alpha=0.28)
+        (line_no,) = ax3d.plot([], [], [], color=c, ls="--", lw=1.8, alpha=0.82)
+        (line_yes,) = ax3d.plot(
+            [], [], [], color=c, ls="-", lw=2.6,
+            label=f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, {sp['spin_axis_deg']:.0f}°）",
+        )
+        (conn,) = ax3d.plot([], [], [], color=c, ls="-", lw=1.8, alpha=0.9)
+        (ball_no,) = ax3d.plot([], [], [], marker=m, ms=7.5, mfc="white", mec=c, mew=2.0, ls="None", zorder=6)
+        (ball_yes,) = ax3d.plot([], [], [], marker=m, ms=8.5, mfc=c, mec="black", mew=1.1, ls="None", zorder=7)
 
         pitcher_artists[p] = {
-            "rel_star1": rel_star1,
-            "bg_no1": bg_no1,
-            "bg_yes1": bg_yes1,
-            "line_no1": line_no1,
-            "line_yes1": line_yes1,
-            "conn1": conn1,
-            "ball_no1": ball_no1,
-            "ball_yes1": ball_yes1,
-            "bg_e1_2": bg_e1_2,
-            "dot_e1_2": dot_e1_2,
-            "bg_no2": bg_no2,
-            "bg_yes2": bg_yes2,
-            "line_no2": line_no2,
-            "line_yes2": line_yes2,
-            "conn2": conn2,
-            "ball_no2": ball_no2,
-            "ball_yes2": ball_yes2,
+            "rel_star": rel_star,
+            "bg_e1": bg_e1,
+            "dot_e1": dot_e1,
+            "bg_no": bg_no,
+            "bg_yes": bg_yes,
+            "line_no": line_no,
+            "line_yes": line_yes,
+            "conn": conn,
+            "ball_no": ball_no,
+            "ball_yes": ball_yes,
         }
 
-    ax1.plot([], [], color="#444444", ls="--", lw=1.8, label="虛線 / 空心：無 SSW（僅馬格努斯）")
-    ax1.set_xlim(-84, 42)
-    ax1.set_ylim(15, 190)
-    ax1.set_xlabel("水平位置 x (cm，捕手視角 +x 朝一壘 / 向右橫掃)")
-    ax1.set_ylabel("離地高度 z (cm)")
-    ax1.set_title("(a) 本壘板看向投手視角：3D 飛行透視軌跡")
-    ax1.grid(alpha=0.25)
-    ax1.legend(loc="lower left", fontsize=7.8, frameon=True)
+    ax3d.plot([], [], [], color="#444444", ls="-", lw=2.3, label="實線 / 實心：有 SSW（含縫線尾流效應）")
+    ax3d.plot([], [], [], color="#444444", ls="--", lw=1.8, label="虛線 / 空心：無 SSW（僅馬格努斯力）")
+    ax3d.legend(loc="upper left", bbox_to_anchor=(1.03, 0.92), fontsize=8.2, frameon=True)
 
-    ax2.plot([], [], color="#444444", ls="--", lw=1.8, label="無 SSW ($\\eta_{\\mathrm{eff}}$ 修正 Gyro)")
-    ax2.plot([], [], color="#444444", ls="-", lw=2.3, label="有 SSW（含縫線尾流升力）")
-    ax2.set_xlim(-4, 62)
-    ax2.set_ylim(-38, 24)
-    ax2.set_xlabel("水平誘導位移 pfx_x (cm)")
-    ax2.set_ylabel("垂直誘導位移 pfx_z (cm)")
-    ax2.set_title("(b) 類圖 4 動態氣動位移演化 (pfx_x vs. pfx_z)")
-    ax2.grid(alpha=0.25)
-    ax2.legend(loc="lower left", fontsize=7.5, frameon=True)
-
-    hud1 = ax1.text(
-        0.97, 0.96, "", transform=ax1.transAxes, ha="right", va="top", fontsize=8.0,
-        bbox=dict(boxstyle="round,pad=0.32", fc="#FFFDF8", ec="#C8C8C8", alpha=0.94),
-        zorder=7,
+    hud = ax3d.text2D(
+        1.03, 0.45, "", transform=ax3d.transAxes, ha="left", va="top", fontsize=8.3,
+        bbox=dict(boxstyle="round,pad=0.38", fc="#F7F9FC", ec="#B0C4DE", alpha=0.95),
+        zorder=8,
     )
-    hud2 = ax2.text(
-        0.03, 0.96, "", transform=ax2.transAxes, ha="left", va="top", fontsize=8.0,
-        bbox=dict(boxstyle="round,pad=0.35", fc="#F7F9FC", ec="#B0C4DE", alpha=0.94),
-        zorder=7,
-    )
-
-    return {
-        "pitchers": pitcher_artists,
-        "scatter_bg": scatter_bg,
-        "hud1": hud1,
-        "hud2": hud2,
-    }
+    return {"pitchers": pitcher_artists, "hud": hud}
 
 
-def _configure_pair_backgrounds(
+def _configure_3d_backgrounds(
     artists: dict,
     pair_res: dict[str, dict],
     active_pitchers: list[str],
     include_eta1: bool,
 ) -> None:
-    """更新背景淡色完整軌跡與顯示/隱藏狀態。"""
+    """更新 3D 背景參考軌跡與顯示/隱藏狀態。"""
     for p in SWEEPER_PITCHERS:
         visible = p in active_pitchers
         pa = artists["pitchers"][p]
-        artists["scatter_bg"][p].set_visible(visible)
-
         if not visible:
             for art in pa.values():
                 art.set_visible(False)
             continue
 
         for k, art in pa.items():
-            if k in ("bg_e1_2", "dot_e1_2"):
+            if k in ("bg_e1", "dot_e1"):
                 art.set_visible(include_eta1)
             else:
                 art.set_visible(True)
@@ -627,25 +566,21 @@ def _configure_pair_backgrounds(
         item = pair_res[p]
         t_no = item["no_ssw"]["trajectory"]
         t_yes = item["with_ssw"]["trajectory"]
-        p_no = item["no_ssw"]["pfx_series_m"] * 100.0
-        p_yes = item["with_ssw"]["pfx_series_m"] * 100.0
 
-        pa["rel_star1"].set_data([t_yes[0, 1] * 100.0], [t_yes[0, 3] * 100.0])
-        pa["bg_no1"].set_data(t_no[:, 1] * 100.0, t_no[:, 3] * 100.0)
-        pa["bg_yes1"].set_data(t_yes[:, 1] * 100.0, t_yes[:, 3] * 100.0)
-        pa["bg_no2"].set_data(p_no[:, 0], p_no[:, 1])
-        pa["bg_yes2"].set_data(p_yes[:, 0], p_yes[:, 1])
+        pa["rel_star"].set_data_3d([t_yes[0, 1]], [t_yes[0, 2]], [t_yes[0, 3]])
+        pa["bg_no"].set_data_3d(t_no[:, 1], t_no[:, 2], t_no[:, 3])
+        pa["bg_yes"].set_data_3d(t_yes[:, 1], t_yes[:, 2], t_yes[:, 3])
 
         if include_eta1 and item["eta1"] is not None:
-            p_e1 = item["eta1"]["pfx_series_m"] * 100.0
-            pa["bg_e1_2"].set_data(p_e1[:, 0], p_e1[:, 1])
-            pa["dot_e1_2"].set_data([p_e1[-1, 0]], [p_e1[-1, 1]])
+            t_e1 = item["eta1"]["trajectory"]
+            pa["bg_e1"].set_data_3d(t_e1[:, 1], t_e1[:, 2], t_e1[:, 3])
+            pa["dot_e1"].set_data_3d([t_e1[-1, 1]], [t_e1[-1, 2]], [t_e1[-1, 3]])
         else:
-            pa["bg_e1_2"].set_data([], [])
-            pa["dot_e1_2"].set_data([], [])
+            pa["bg_e1"].set_data_3d([], [], [])
+            pa["dot_e1"].set_data_3d([], [], [])
 
 
-def _render_pair_frame(
+def _render_3d_frame(
     artists: dict,
     pair_res: dict[str, dict],
     active_pitchers: list[str],
@@ -653,9 +588,11 @@ def _render_pair_frame(
     ssw_scale: float,
     eta_mult: float,
 ) -> tuple:
-    """繪製單一物理時刻 t_curr（s）的雙子圖動畫影格並回傳更新後的 Artists。"""
-    hud1_lines = [f"本壘看投手視角｜t = {t_curr * 1000.0:5.1f} ms"]
-    hud2_lines = [f"SSW 強度 = {ssw_scale * 100:.0f}%  |  η 倍率 = {eta_mult:.2f}×"]
+    """更新單一物理時刻 t_curr（s）的 3D 飛行影格並回傳更新後的 Artists。"""
+    hud_lines = [
+        f"飛行時間 t = {t_curr * 1000.0:5.1f} ms",
+        f"SSW 強度 = {ssw_scale * 100:.0f}%  |  η 倍率 = {eta_mult:.2f}×",
+    ]
     all_arrived = True
 
     for p in active_pitchers:
@@ -663,8 +600,8 @@ def _render_pair_frame(
         item = pair_res[p]
         sp = item["spec"]
 
-        s_no, p_no_now, arr_no = _sample_state_at_time(item["no_ssw"], t_curr)
-        s_yes, p_yes_now, arr_yes = _sample_state_at_time(item["with_ssw"], t_curr)
+        s_no, _, arr_no = _sample_state_at_time(item["no_ssw"], t_curr)
+        s_yes, _, arr_yes = _sample_state_at_time(item["with_ssw"], t_curr)
         all_arrived = all_arrived and arr_no and arr_yes
 
         t_no = item["no_ssw"]["trajectory"]
@@ -672,50 +609,33 @@ def _render_pair_frame(
         mask_no = t_no[:, 0] <= t_curr
         mask_yes = t_yes[:, 0] <= t_curr
 
-        # ax1：x vs z 與距離相依球體尺寸
-        xs_no = np.append(t_no[mask_no, 1], s_no[0]) * 100.0
-        zs_no = np.append(t_no[mask_no, 3], s_no[2]) * 100.0
-        xs_yes = np.append(t_yes[mask_yes, 1], s_yes[0]) * 100.0
-        zs_yes = np.append(t_yes[mask_yes, 3], s_yes[2]) * 100.0
-
-        pa["line_no1"].set_data(xs_no, zs_no)
-        pa["line_yes1"].set_data(xs_yes, zs_yes)
-        pa["conn1"].set_data([s_no[0] * 100.0, s_yes[0] * 100.0], [s_no[2] * 100.0, s_yes[2] * 100.0])
-        pa["ball_no1"].set_data([s_no[0] * 100.0], [s_no[2] * 100.0])
-        pa["ball_yes1"].set_data([s_yes[0] * 100.0], [s_yes[2] * 100.0])
-        pa["ball_no1"].set_markersize(_perspective_marker_size(float(s_no[1]), float(t_no[0, 2])))
-        pa["ball_yes1"].set_markersize(_perspective_marker_size(float(s_yes[1]), float(t_yes[0, 2])))
-
-        # ax2：pfx_x vs pfx_z
-        pfx_no_arr = item["no_ssw"]["pfx_series_m"]
-        pfx_yes_arr = item["with_ssw"]["pfx_series_m"]
-        px_no = np.append(pfx_no_arr[mask_no, 0], p_no_now[0]) * 100.0
-        pz_no = np.append(pfx_no_arr[mask_no, 1], p_no_now[1]) * 100.0
-        px_yes = np.append(pfx_yes_arr[mask_yes, 0], p_yes_now[0]) * 100.0
-        pz_yes = np.append(pfx_yes_arr[mask_yes, 1], p_yes_now[1]) * 100.0
-
-        pa["line_no2"].set_data(px_no, pz_no)
-        pa["line_yes2"].set_data(px_yes, pz_yes)
-        pa["conn2"].set_data([p_no_now[0] * 100.0, p_yes_now[0] * 100.0], [p_no_now[1] * 100.0, p_yes_now[1] * 100.0])
-        pa["ball_no2"].set_data([p_no_now[0] * 100.0], [p_no_now[1] * 100.0])
-        pa["ball_yes2"].set_data([p_yes_now[0] * 100.0], [p_yes_now[1] * 100.0])
+        pa["line_no"].set_data_3d(
+            np.append(t_no[mask_no, 1], s_no[0]),
+            np.append(t_no[mask_no, 2], s_no[1]),
+            np.append(t_no[mask_no, 3], s_no[2]),
+        )
+        pa["line_yes"].set_data_3d(
+            np.append(t_yes[mask_yes, 1], s_yes[0]),
+            np.append(t_yes[mask_yes, 2], s_yes[1]),
+            np.append(t_yes[mask_yes, 3], s_yes[2]),
+        )
+        pa["conn"].set_data_3d([s_no[0], s_yes[0]], [s_no[1], s_yes[1]], [s_no[2], s_yes[2]])
+        pa["ball_no"].set_data_3d([s_no[0]], [s_no[1]], [s_no[2]])
+        pa["ball_yes"].set_data_3d([s_yes[0]], [s_yes[1]], [s_yes[2]])
+        pa["ball_no"].set_markersize(_perspective_marker_size(float(s_no[1]), float(t_no[0, 2])))
+        pa["ball_yes"].set_markersize(_perspective_marker_size(float(s_yes[1]), float(t_yes[0, 2])))
 
         dz_now = (s_yes[2] - s_no[2]) * 100.0
         dx_now = (s_yes[0] - s_no[0]) * 100.0
-        dpfx_z = (p_yes_now[1] - p_no_now[1]) * 100.0
-        dpfx_x = (p_yes_now[0] - p_no_now[0]) * 100.0
-        y_curr = float(s_yes[1])
-        hud1_lines.append(f"{sp['short_zh']}: y={y_curr:4.1f} m | SSW即時高度差 Δz={dz_now:+5.1f} cm")
-        hud2_lines.append(
-            f"{sp['short_zh']}: SSW位移 (Δx={dpfx_x:+5.1f}, Δz={dpfx_z:+5.1f}) cm | Δφ={sp['delta_phi_deg']:+.1f}°"
+        hud_lines.append(
+            f"{sp['short_zh']} ST (y={s_yes[1]:4.1f}m): Δx={dx_now:+5.1f}, Δz={dz_now:+5.1f} cm"
         )
 
     if all_arrived:
-        hud1_lines.append("（已抵達本壘板：空心＝無 SSW，實心＝有 SSW）")
-    artists["hud1"].set_text("\n".join(hud1_lines))
-    artists["hud2"].set_text("\n".join(hud2_lines))
+        hud_lines.append("已抵達本壘板（空心：無 SSW｜實心：有 SSW）")
+    artists["hud"].set_text("\n".join(hud_lines))
 
-    flat_artists = [artists["hud1"], artists["hud2"]]
+    flat_artists = [artists["hud"]]
     for p in SWEEPER_PITCHERS:
         flat_artists.extend(artists["pitchers"][p].values())
     return tuple(flat_artists)
@@ -728,29 +648,28 @@ def save_sweeper_ssw_animation_gif(
     n_frames: int = 70,
     pause_frames: int = 25,
 ) -> Path:
-    """匯出大谷翔平 vs. 鄧愷威 Sweeper 有／無 SSW 雙子圖動態 GIF。"""
+    """匯出單一 3D 視圖之大谷翔平 vs. 鄧愷威 Sweeper 有／無 SSW 動態 GIF。"""
     setup_matplotlib()
     if out_path is None:
         out_path = FIG_DIR / "fig_sweeper_ssw_animation.gif"
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    pair_res = run_pair_simulation(specs, ssw_scale=1.0, eta_mult=1.0, align_release=False, include_eta1=True)
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.4, 5.3), gridspec_kw={"width_ratios": [1.08, 1.15]})
-    artists = _create_anim_artists(ax1, ax2, specs)
-    _configure_pair_backgrounds(artists, pair_res, SWEEPER_PITCHERS, include_eta1=True)
+    pair_res = run_pair_simulation(specs, ssw_scale=1.0, eta_mult=1.0, align_release=False, include_eta1=False)
+    fig = plt.figure(figsize=(11.6, 6.5))
+    ax3d = fig.add_axes([0.02, 0.08, 0.63, 0.84], projection="3d")
+    fig.suptitle(REPORT_TITLE, fontsize=12.6, fontweight="bold", y=0.96)
+    artists = _create_3d_anim_artists(ax3d, specs)
+    _configure_3d_backgrounds(artists, pair_res, SWEEPER_PITCHERS, include_eta1=False)
 
-    t_end = max(
-        float(pair_res[p]["with_ssw"]["flight_time"]) for p in SWEEPER_PITCHERS
-    )
+    t_end = max(float(pair_res[p]["with_ssw"]["flight_time"]) for p in SWEEPER_PITCHERS)
     t_schedule = np.concatenate([
         np.linspace(0.0, t_end, n_frames),
         np.full(pause_frames, t_end),
     ])
 
     def _update(frame_idx: int):
-        return _render_pair_frame(artists, pair_res, SWEEPER_PITCHERS, float(t_schedule[frame_idx]), 1.0, 1.0)
+        return _render_3d_frame(artists, pair_res, SWEEPER_PITCHERS, float(t_schedule[frame_idx]), 1.0, 1.0)
 
-    fig.tight_layout()
     anim = FuncAnimation(fig, _update, frames=len(t_schedule), interval=int(1000 / fps), blit=False)
     anim.save(out_path, writer=PillowWriter(fps=fps), dpi=130)
     plt.close(fig)
@@ -762,14 +681,15 @@ def launch_interactive_sweeper_ssw_simulator(
     default_mode: str = "both",
     show: bool = True,
 ):
-    """開啟「本壘板看向投手視角 + 類圖 4 位移圖」之即時互動 Sweeper SSW 動態模擬視窗。"""
+    """開啟單一 3D 視圖之即時互動 Sweeper SSW 動態模擬視窗（支援滑鼠旋轉視角與即時參數調整）。"""
     setup_matplotlib()
     if default_mode not in MODE_LABELS:
         default_mode = "both"
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.2, 7.4), gridspec_kw={"width_ratios": [1.08, 1.15]})
-    fig.subplots_adjust(left=0.06, right=0.97, top=0.91, bottom=0.33, wspace=0.23)
-    artists = _create_anim_artists(ax1, ax2, specs)
+    fig = plt.figure(figsize=(12.2, 8.0))
+    ax3d = fig.add_axes([0.02, 0.28, 0.63, 0.65], projection="3d")
+    fig.suptitle(REPORT_TITLE, fontsize=13.0, fontweight="bold", y=0.965)
+    artists = _create_3d_anim_artists(ax3d, specs)
 
     n_play = 70
     n_pause = 25
@@ -806,10 +726,10 @@ def launch_interactive_sweeper_ssw_simulator(
             np.linspace(0.0, t_end, n_play),
             np.full(n_pause, t_end),
         ])
-        _configure_pair_backgrounds(artists, pair_res, state["active_pitchers"], state["include_eta1"])
+        _configure_3d_backgrounds(artists, pair_res, state["active_pitchers"], state["include_eta1"])
         if reset_frame:
             state["frame_idx"] = 0
-        _render_pair_frame(
+        _render_3d_frame(
             artists,
             pair_res,
             state["active_pitchers"],
@@ -819,34 +739,34 @@ def launch_interactive_sweeper_ssw_simulator(
         )
         fig.canvas.draw_idle()
 
-    # 底部四欄控制列（版面清晰不重疊）
+    # 底部四欄控制列（不與 3D 圖重疊）
     mode_list = list(MODE_LABELS.values())
-    ax_mode = fig.add_axes([0.05, 0.04, 0.16, 0.19], facecolor="#F7F9FC")
+    ax_mode = fig.add_axes([0.05, 0.04, 0.17, 0.19], facecolor="#F7F9FC")
     ax_mode.set_title("顯示投手模式", fontsize=9.5, fontweight="bold")
     radio_mode = RadioButtons(ax_mode, mode_list, active=mode_list.index(MODE_LABELS[default_mode]))
 
-    ax_ssw = fig.add_axes([0.33, 0.175, 0.25, 0.035])
+    ax_ssw = fig.add_axes([0.34, 0.17, 0.24, 0.035])
     slider_ssw = Slider(ax_ssw, "SSW 縫線尾流強度 (%)", 0.0, 150.0, valinit=100.0, valstep=5.0)
 
-    ax_eta = fig.add_axes([0.33, 0.11, 0.25, 0.035])
+    ax_eta = fig.add_axes([0.34, 0.105, 0.24, 0.035])
     slider_eta = Slider(ax_eta, "旋轉效率 η 倍率", 0.50, 2.00, valinit=1.00, valstep=0.05)
 
-    ax_opts = fig.add_axes([0.62, 0.06, 0.20, 0.16], facecolor="#F7F9FC")
-    ax_opts.set_title("實驗對照選項", fontsize=9.2, fontweight="bold")
+    ax_opts = fig.add_axes([0.62, 0.055, 0.20, 0.165], facecolor="#F7F9FC")
+    ax_opts.set_title("對照設定", fontsize=9.2, fontweight="bold")
     check_opts = CheckButtons(
         ax_opts,
         ["對齊共同放球點", "顯示純馬格努斯 (η=1)"],
         [state["align_release"], state["include_eta1"]],
     )
 
-    ax_toggle = fig.add_axes([0.85, 0.17, 0.11, 0.055])
+    ax_toggle = fig.add_axes([0.85, 0.165, 0.11, 0.052])
     btn_toggle = Button(ax_toggle, "暫停")
 
-    ax_replay = fig.add_axes([0.85, 0.10, 0.11, 0.055])
+    ax_replay = fig.add_axes([0.85, 0.098, 0.11, 0.052])
     btn_replay = Button(ax_replay, "重播")
 
-    ax_reset = fig.add_axes([0.85, 0.03, 0.11, 0.055])
-    btn_reset = Button(ax_reset, "重設參數")
+    ax_reset = fig.add_axes([0.85, 0.031, 0.11, 0.052])
+    btn_reset = Button(ax_reset, "重設視角")
 
     def _on_mode_change(lbl: str):
         state["mode"] = LABEL_TO_MODE[lbl]
@@ -873,7 +793,7 @@ def launch_interactive_sweeper_ssw_simulator(
         state["paused"] = False
         btn_toggle.label.set_text("暫停")
         state["frame_idx"] = 0
-        _render_pair_frame(
+        _render_3d_frame(
             artists,
             state["pair_res"],
             state["active_pitchers"],
@@ -884,6 +804,7 @@ def launch_interactive_sweeper_ssw_simulator(
         fig.canvas.draw_idle()
 
     def _on_reset(_event):
+        ax3d.view_init(elev=DEFAULT_ELEV, azim=DEFAULT_AZIM)
         slider_ssw.set_val(100.0)
         slider_eta.set_val(1.00)
         if state["align_release"]:
@@ -901,6 +822,7 @@ def launch_interactive_sweeper_ssw_simulator(
     btn_reset.on_clicked(_on_reset)
 
     controls = {
+        "ax3d": ax3d,
         "radio_mode": radio_mode,
         "slider_ssw": slider_ssw,
         "slider_eta": slider_eta,
@@ -909,7 +831,7 @@ def launch_interactive_sweeper_ssw_simulator(
         "btn_replay": btn_replay,
         "btn_reset": btn_reset,
         "state": state,
-        "render_frame": lambda idx: _render_pair_frame(
+        "render_frame": lambda idx: _render_3d_frame(
             artists,
             state["pair_res"],
             state["active_pitchers"],
@@ -924,7 +846,7 @@ def launch_interactive_sweeper_ssw_simulator(
     def _tick(_step):
         if not state["paused"]:
             state["frame_idx"] = (state["frame_idx"] + 1) % total_frames
-        return _render_pair_frame(
+        return _render_3d_frame(
             artists,
             state["pair_res"],
             state["active_pitchers"],
