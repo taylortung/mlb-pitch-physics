@@ -88,7 +88,7 @@ def main():
 
     out_csv = PROCESSED_DIR / "drag_comparison_summary.csv"
     out_csv.parent.mkdir(parents=True, exist_ok=True)
-    summary_df.to_csv(out_csv, index=False)
+    summary_df.to_csv(out_csv, index=False, lineterminator="\n")
     out_fig = plot_drag_comparison(summary_df, results)
 
     mode_str = "含馬格努斯力" if args.with_magnus else "純重力 vs. 重力+空氣阻力"

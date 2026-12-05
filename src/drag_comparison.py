@@ -26,6 +26,7 @@ from src.physics_core import (
     spin_axis_to_vector,
 )
 from src.plotting import FIG_DIR, PITCHER_NAMES_ZH, setup_matplotlib
+from src.statcast_io import PROCESSED_DIR
 
 DEFAULT_TARGETS: list[tuple[str, str, str]] = [
     ("山本 FF", "yamamoto", "FF"),
@@ -162,8 +163,26 @@ def build_summary_row(label: str, pitcher: str, pitch_type: str, sim: dict) -> d
     }
 
 
-def build_all_pitcher_specs(df: pd.DataFrame) -> dict[str, dict[str, dict]]:
+def load_eta_map(csv_path: Path | None = None) -> dict[tuple[str, str], float]:
+    """讀取實驗 1 反推之等效旋轉效率 η_eff 對照表 {(pitcher, pitch_type): eta}。"""
+    path = PROCESSED_DIR / "exp1_spin_efficiency.csv" if csv_path is None else Path(csv_path)
+    if not path.exists():
+        return {}
+    eta_df = pd.read_csv(path)
+    if not {"pitcher", "pitch_type", "eta_opt"}.issubset(eta_df.columns):
+        return {}
+    return {
+        (str(r["pitcher"]), str(r["pitch_type"])): float(r["eta_opt"])
+        for _, r in eta_df.iterrows()
+    }
+
+
+def build_all_pitcher_specs(
+    df: pd.DataFrame, eta_map: dict[tuple[str, str], float] | None = None
+) -> dict[str, dict[str, dict]]:
     """彙整 4 位投手 × 全部主力球種（排除 COL）的代表球初值供互動視窗切換。"""
+    if eta_map is None:
+        eta_map = load_eta_map()
     pitcher_specs: dict[str, dict[str, dict]] = {}
     for p in PITCHER_ORDER:
         sub = df[(df["pitcher"] == p) & (df["home_team"] != "COL")]
@@ -173,14 +192,17 @@ def build_all_pitcher_specs(df: pd.DataFrame) -> dict[str, dict[str, dict]]:
         counts = sub["pitch_type"].value_counts()
         pt_dict: dict[str, dict] = {}
         for pt, n_cnt in counts.items():
-            rep = representative_pitch(df, p, str(pt))
-            pt_dict[str(pt)] = {
+            pt_str = str(pt)
+            rep = representative_pitch(df, p, pt_str)
+            eta = float(eta_map.get((p, pt_str), 1.0))
+            pt_dict[pt_str] = {
                 "init_state": rep[["x0", "y0", "z0", "vx0", "vy0", "vz0"]].to_numpy(dtype=float),
-                "omega_vec": spin_axis_to_vector(rep["spin_axis_deg"], rep["spin_rad_s"], efficiency=1.0),
-                "pitch_type": str(pt),
+                "omega_vec": spin_axis_to_vector(rep["spin_axis_deg"], rep["spin_rad_s"], efficiency=eta),
+                "eta_eff": eta,
+                "pitch_type": pt_str,
                 "pitcher": p,
                 "n_pitches": int(n_cnt),
-                "full_label": f"{zh_name} {pt}",
+                "full_label": f"{zh_name} {pt_str}",
             }
         pitcher_specs[zh_name] = pt_dict
     return pitcher_specs
@@ -193,20 +215,25 @@ def compare_pitches_drag_effect(
     rho: float = RHO_SUMMER,
     cd: float = CD_DEFAULT,
     dt: float = 1e-3,
+    eta_map: dict[tuple[str, str], float] | None = None,
 ) -> tuple[pd.DataFrame, dict[str, dict]]:
     """對多組 Statcast 代表球比較有／無空氣阻力的軌跡與能量損耗差異。"""
     if targets is None:
         targets = DEFAULT_TARGETS
+    if eta_map is None:
+        eta_map = load_eta_map()
 
     rows: list[dict] = []
     results: dict[str, dict] = {}
     for label, pitcher, pt in targets:
         rep = representative_pitch(df, pitcher, pt)
         s0 = rep[["x0", "y0", "z0", "vx0", "vy0", "vz0"]].to_numpy(dtype=float)
-        omega = spin_axis_to_vector(rep["spin_axis_deg"], rep["spin_rad_s"], efficiency=1.0)
+        eta = float(eta_map.get((pitcher, pt), 1.0))
+        omega = spin_axis_to_vector(rep["spin_axis_deg"], rep["spin_rad_s"], efficiency=eta)
         sim = simulate_drag_vs_nodrag(s0, omega_vec=omega, rho=rho, cd=cd, use_magnus=use_magnus, dt=dt)
         sim["pitch_type"] = pt
         sim["pitcher"] = pitcher
+        sim["eta_eff"] = eta
         results[label] = sim
         rows.append(build_summary_row(label, pitcher, pt, sim))
 
