@@ -591,8 +591,8 @@ def launch_interactive_drag_simulator(
     pitcher_names = list(pitcher_specs.keys())
     init_pitcher, init_pt = _resolve_initial_selection(pitcher_specs, default_label)
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.8, 7.2))
-    fig.subplots_adjust(left=0.07, right=0.97, top=0.90, bottom=0.33, wspace=0.25)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 8.0))
+    fig.subplots_adjust(left=0.065, right=0.975, top=0.92, bottom=0.40, wspace=0.24)
     artists = _create_animation_artists(ax1, ax2)
 
     n_play = 65
@@ -634,26 +634,38 @@ def launch_interactive_drag_simulator(
         _render_frame(artists, sim, float(state["t_schedule"][state["frame_idx"]]))
         fig.canvas.draw_idle()
 
-    # 底部四欄控制列（不重疊）
-    ax_pitcher = fig.add_axes([0.05, 0.03, 0.16, 0.21], facecolor="#F7F9FC")
-    ax_pitcher.set_title("選擇投手", fontsize=9.5, fontweight="bold")
-    radio_pitcher = RadioButtons(ax_pitcher, pitcher_names, active=pitcher_names.index(init_pitcher))
+    # 底部四欄控制列（保留充裕垂直與水平間距，避免高 DPI 縮放時與主圖軸標籤重疊）
+    ax_pitcher = fig.add_axes([0.04, 0.03, 0.15, 0.195], facecolor="#F7F9FC")
+    ax_pitcher.set_title("選擇投手", fontsize=9.5, fontweight="bold", pad=6)
+    radio_pitcher = RadioButtons(
+        ax_pitcher,
+        pitcher_names,
+        active=pitcher_names.index(init_pitcher),
+        label_props={"fontsize": [9.5]},
+    )
 
-    ax_pt = fig.add_axes([0.23, 0.03, 0.11, 0.21], facecolor="#F7F9FC")
+    ax_pt = fig.add_axes([0.21, 0.03, 0.10, 0.195], facecolor="#F7F9FC")
 
-    ax_cd = fig.add_axes([0.46, 0.18, 0.27, 0.035])
+    ax_cd = fig.add_axes([0.51, 0.185, 0.24, 0.032])
     slider_cd = Slider(ax_cd, "阻力係數 Cd", 0.00, 0.60, valinit=CD_DEFAULT, valstep=0.01)
+    slider_cd.label.set_fontsize(9.5)
 
-    ax_rho = fig.add_axes([0.46, 0.11, 0.27, 0.035])
+    ax_rho = fig.add_axes([0.51, 0.12, 0.24, 0.032])
     slider_rho = Slider(ax_rho, "空氣密度 ρ (kg/m³)", 0.80, 1.40, valinit=RHO_SUMMER, valstep=0.01)
+    slider_rho.label.set_fontsize(9.5)
 
-    ax_mag = fig.add_axes([0.46, 0.028, 0.27, 0.055], facecolor="#F7F9FC")
-    check_magnus = CheckButtons(ax_mag, ["開啟馬格努斯力（旋轉）"], [bool(use_magnus)])
+    ax_mag = fig.add_axes([0.47, 0.03, 0.28, 0.058], facecolor="#F7F9FC")
+    check_magnus = CheckButtons(
+        ax_mag,
+        ["開啟馬格努斯力（旋轉）"],
+        [bool(use_magnus)],
+        label_props={"fontsize": [9.5]},
+    )
 
-    ax_toggle = fig.add_axes([0.80, 0.14, 0.15, 0.065])
+    ax_toggle = fig.add_axes([0.825, 0.135, 0.135, 0.068])
     btn_toggle = Button(ax_toggle, "暫停")
 
-    ax_replay = fig.add_axes([0.80, 0.045, 0.15, 0.065])
+    ax_replay = fig.add_axes([0.825, 0.038, 0.135, 0.068])
     btn_replay = Button(ax_replay, "重播")
 
     controls: dict = {
@@ -679,8 +691,10 @@ def launch_interactive_drag_simulator(
         active_idx = pt_list.index(selected_pt) if selected_pt in pt_list else 0
         ax_pt.cla()
         ax_pt.set_facecolor("#F7F9FC")
-        ax_pt.set_title("選擇球種", fontsize=9.5, fontweight="bold")
-        new_radio = RadioButtons(ax_pt, pt_list, active=active_idx)
+        ax_pt.set_title("選擇球種", fontsize=9.5, fontweight="bold", pad=6)
+        new_radio = RadioButtons(
+            ax_pt, pt_list, active=active_idx, label_props={"fontsize": [9.5]}
+        )
         new_radio.on_clicked(_on_pt_change)
         controls["radio_pt"] = new_radio
         state["pitch_type"] = pt_list[active_idx]
