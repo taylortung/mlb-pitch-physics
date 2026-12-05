@@ -402,35 +402,68 @@ def plot_fig6_environment(env_df: pd.DataFrame):
 
 
 def plot_fig7_tunneling(tun_cu: dict, tun_fs: dict):
-    """圖 7：山本由伸共軌效應（FF vs CU 與 FF vs FS 側面/俯視分離軌跡）。"""
+    """圖 7：山本由伸共軌效應（側面垂直高度對比 vs. 俯視水平共軌）。"""
     setup_matplotlib()
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.8))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.2))
 
-    # (a) 垂直視角 (y vs z)：FF vs CU
+    # (a) 側面視角 (y vs z)：FF vs CU
     t_ff = tun_cu["traj_a"]
     t_cu = tun_cu["traj_b"]
-    ax1.plot(t_ff[:, 2], t_ff[:, 3] * 100, color=PITCH_COLORS["FF"], lw=2.2, label="四縫線 FF")
-    ax1.plot(t_cu[:, 2], t_cu[:, 3] * 100, color=PITCH_COLORS["CU"], lw=2.2, label="曲球 CU")
-    ax1.axvline(Y_DECISION, color="gray", ls="--", label=f"決策點 y={Y_DECISION:.2f} m")
-    ax1.invert_xaxis()
-    ax1.set_xlabel("距本壘距離 y (m，左為投手→右為本壘)")
-    ax1.set_ylabel("垂直高度 z (cm)")
-    ax1.set_title(f"(a) 山本 FF vs. CU 垂直共軌\n決策點差 {tun_cu['dist_decision_cm']:.1f} cm → 本壘差 {tun_cu['dist_plate_cm']:.1f} cm")
-    ax1.grid(alpha=0.3)
-    ax1.legend(fontsize=8)
+    ax1.plot(t_ff[:, 2], t_ff[:, 3] * 100, color=PITCH_COLORS["FF"], lw=2.4, label="四縫線 FF (上旋撐高)")
+    ax1.plot(t_cu[:, 2], t_cu[:, 3] * 100, color=PITCH_COLORS["CU"], lw=2.4, label="曲球 CU (下旋急墜)")
+    ax1.axvline(Y_DECISION, color="gray", ls="--", lw=1.2, label=f"決策點 y={Y_DECISION:.2f} m")
 
-    # (b) 水平視角 (y vs x)：FF vs FS
+    # 標示相同放球點、決策點交會與本壘板分離箭頭
+    ax1.scatter([t_ff[0, 2]], [t_ff[0, 3] * 100], color="black", marker="*", s=120, zorder=5)
+    ax1.text(t_ff[0, 2] - 0.3, t_ff[0, 3] * 100 - 11, "相同放球點", fontsize=8.5, fontweight="bold")
+    dec_z = tun_cu["dec_pos_a_m"][1] * 100
+    ax1.scatter([Y_DECISION], [dec_z], color="black", s=50, zorder=5)
+    ax1.annotate(f"決策點重疊\n({tun_cu['dist_decision_cm']:.1f} cm)", xy=(Y_DECISION, dec_z),
+                 xytext=(Y_DECISION + 1.2, dec_z - 22), fontsize=8.5,
+                 arrowprops=dict(arrowstyle="->", color="#444444", lw=1.1))
+
+    z_ff_end = t_ff[-1, 3] * 100
+    z_cu_end = t_cu[-1, 3] * 100
+    ax1.annotate("", xy=(Y_PLATE, z_ff_end), xytext=(Y_PLATE, z_cu_end),
+                 arrowprops=dict(arrowstyle="<->", color="#B22222", lw=1.8))
+    ax1.text(Y_PLATE + 0.5, (z_ff_end + z_cu_end) / 2,
+             f"本壘垂直差 {abs(z_ff_end - z_cu_end):.1f} cm\n(3D 總距 {tun_cu['dist_plate_cm']:.1f} cm)",
+             fontsize=8.5, color="#B22222", fontweight="bold", ha="right", va="center",
+             bbox=dict(boxstyle="round,pad=0.25", fc="#FFF5F5", ec="#E0A0A0", alpha=0.9))
+
+    ax1.invert_xaxis()
+    ax1.set_xlabel("距本壘距離 y (m，左為投手 $\\rightarrow$ 右為本壘)")
+    ax1.set_ylabel("垂直高度 z (cm，離地高度)")
+    ax1.set_title("(a) 側面視角（上下高度對比）：山本 FF vs. CU")
+    ax1.grid(alpha=0.3)
+    ax1.legend(loc="lower left", fontsize=8.2)
+
+    # (b) 俯視圖 (y vs x)：FF vs FS
     t_ff2 = tun_fs["traj_a"]
     t_fs = tun_fs["traj_b"]
-    ax2.plot(t_ff2[:, 2], t_ff2[:, 1] * 100, color=PITCH_COLORS["FF"], lw=2.2, label="四縫線 FF")
-    ax2.plot(t_fs[:, 2], t_fs[:, 1] * 100, color=PITCH_COLORS["FS"], lw=2.2, label="指叉球 FS")
-    ax2.axvline(Y_DECISION, color="gray", ls="--", label=f"決策點 y={Y_DECISION:.2f} m")
+    ax2.plot(t_ff2[:, 2], t_ff2[:, 1] * 100, color=PITCH_COLORS["FF"], lw=2.4, label="四縫線 FF")
+    ax2.plot(t_fs[:, 2], t_fs[:, 1] * 100, color=PITCH_COLORS["FS"], lw=2.4, label="指叉球 FS")
+    ax2.axvline(Y_DECISION, color="gray", ls="--", lw=1.2, label=f"決策點 y={Y_DECISION:.2f} m")
+
+    ax2.scatter([t_ff2[0, 2]], [t_ff2[0, 1] * 100], color="black", marker="*", s=120, zorder=5)
+    dec_x = tun_fs["dec_pos_a_m"][0] * 100
+    ax2.scatter([Y_DECISION], [dec_x], color="black", s=50, zorder=5)
+    ax2.text(12.2, -37.0, "決策點前幾乎完全共軌\n(打者視角難以分辨)", fontsize=8.5, ha="center",
+             bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="lightgray", alpha=0.9))
+
+    x_ff_end = t_ff2[-1, 1] * 100
+    x_fs_end = t_fs[-1, 1] * 100
+    ax2.text(Y_PLATE + 0.5, (x_ff_end + x_fs_end) / 2 - 6.5,
+             f"本壘水平差 {abs(x_ff_end - x_fs_end):.1f} cm\n(3D 總距 {tun_fs['dist_plate_cm']:.1f} cm)",
+             fontsize=8.5, color="#2CA02C", fontweight="bold", ha="right", va="top",
+             bbox=dict(boxstyle="round,pad=0.25", fc="#F3FAF3", ec="#98D098", alpha=0.9))
+
     ax2.invert_xaxis()
-    ax2.set_xlabel("距本壘距離 y (m，左為投手→右為本壘)")
-    ax2.set_ylabel("水平座標 x (cm)")
-    ax2.set_title(f"(b) 山本 FF vs. FS 水平共軌\n決策點差 {tun_fs['dist_decision_cm']:.1f} cm → 本壘差 {tun_fs['dist_plate_cm']:.1f} cm")
+    ax2.set_xlabel("距本壘距離 y (m，左為投手 $\\rightarrow$ 右為本壘)")
+    ax2.set_ylabel("水平左右位置 x (cm，負=三壘側 / 正=一壘側)")
+    ax2.set_title("(b) 俯視圖（左右水平共軌）：山本 FF vs. FS")
     ax2.grid(alpha=0.3)
-    ax2.legend(fontsize=8)
+    ax2.legend(loc="upper left", fontsize=8.2)
 
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig7_yamamoto_tunneling.png", dpi=300)
