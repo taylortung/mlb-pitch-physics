@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 from scipy.optimize import minimize_scalar
+from scipy.stats import spearmanr
 
 from src.physics_core import (
     BALL_AREA,
@@ -660,3 +661,43 @@ def estimate_empirical_cd(
         "intercept_cd_S": float(intercept_s),
     }
     return valid, summary_df, global_stats
+
+
+def compare_active_spin(
+    eta_df: pd.DataFrame, savant_df: pd.DataFrame
+) -> tuple[pd.DataFrame, dict]:
+    """將實驗 1 模型反推之 η_eff 與 Baseball Savant 官方實測 Active Spin % 逐球種比對。"""
+    sav = savant_df.copy()
+    if "pitch_type" not in sav.columns and "api_pitch_type" in sav.columns:
+        sav["pitch_type"] = sav["api_pitch_type"].astype(str)
+
+    keep_cols = [
+        "pitcher", "pitch_type", "n_pitches",
+        "active_spin", "alan_active_spin_pct",
+        "hawkeye_measured", "movement_inferred", "diff_measured_inferred",
+    ]
+    avail_cols = [c for c in keep_cols if c in sav.columns]
+    merged = eta_df.merge(sav[avail_cols], on=["pitcher", "pitch_type"], how="left")
+    merged["eta_eff_pct"] = merged["eta_opt"] * 100.0
+    merged["active_spin_pct"] = merged["active_spin"] * 100.0
+    if "alan_active_spin_pct" in merged.columns:
+        merged["alan_active_spin_pct_val"] = merged["alan_active_spin_pct"] * 100.0
+    merged["eta_minus_active_pct"] = merged["eta_eff_pct"] - merged["active_spin_pct"]
+
+    valid = merged.dropna(subset=["eta_eff_pct", "active_spin_pct"])
+    if len(valid) >= 3:
+        pearson_r = float(np.corrcoef(valid["eta_eff_pct"], valid["active_spin_pct"])[0, 1])
+        sp_res = spearmanr(valid["eta_eff_pct"], valid["active_spin_pct"])
+        spearman_rho = float(sp_res.statistic)
+        spearman_p = float(sp_res.pvalue)
+    else:
+        pearson_r, spearman_rho, spearman_p = np.nan, np.nan, np.nan
+
+    stats = {
+        "n_matched": int(len(valid)),
+        "pearson_r": pearson_r,
+        "spearman_rho": spearman_rho,
+        "spearman_p": spearman_p,
+        "mean_gap_pct": float(valid["eta_minus_active_pct"].mean()) if not valid.empty else np.nan,
+    }
+    return merged, stats

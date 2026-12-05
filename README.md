@@ -10,7 +10,7 @@
 - **數值驗證（驗證 A–D）**：手寫 Explicit Euler 與 RK4，以無阻力拋體、純二次方阻力解析解、無阻力含馬格努斯力之力學能守恆、以及無重力純馬格努斯等速圓周運動驗證精度與 1 階／4 階收斂
 - **空氣阻力對照與實測 $C_d$ 反推**：比較無阻力（$C_d = 0$）與真實空氣阻力（$C_d = 0.346$）的末速衰減、動能損耗與額外下墜，並由 7,789 顆非 COL 實測減速度反推經驗 $C_d$（中位數 `0.335`，與轉速比 $S$ 呈正相關 $r=+0.241$）；另提供 4 位投手 × 20 球種互動視窗（已套用各球種 $\eta_{\text{eff}}$）與 GIF 匯出
 - **基準驗證與 SSW 稽核**：模擬進壘點 `(plate_x, plate_z)`（含 95% bootstrap CI）、位移 `(pfx_x, pfx_z)`、全程等效平均加速度與扣除空氣阻力後之逐球轉軸夾角差 $\Delta\phi$（圓平均 ± 圓標準差）
-- **實驗 1**：等效旋轉效率 $\eta_{\text{eff}}$ 反推（含 95% bootstrap CI）、SSW 垂直／平行殘差拆解，與 Sweeper 對決（大谷翔平 vs. 鄧愷威）
+- **實驗 1**：等效旋轉效率 $\eta_{\text{eff}}$ 反推（含 95% bootstrap CI）、與 Baseball Savant 官方 Active Spin % 交叉驗證（Pearson $r = 0.907$、Spearman $\rho_s = 0.939$）、SSW 垂直／平行殘差拆解，與 Sweeper 對決（大谷翔平 vs. 鄧愷威）
 - **實驗 2**：環境干擾（套用各球種 $\eta_{\text{eff}}$ 之高海拔與風速掃描）與 Coors Field 真實投球對照（Misiorowski `COL` 單場 62 球，場次層級 $z = -4.1\sigma$，含混淆因子與 95% CI）
 - **實驗 3**：打者視角共軌效應（山本由伸 `FF` vs. `CU` / `FS` 決策點分離分析）
 
@@ -19,8 +19,8 @@
 ```text
 mlb-pitch-physics/
 ├── data/
-│   ├── raw/            # 原始 Statcast CSV（英制，不手動修改）
-│   └── processed/      # 清洗後 SI 數據 pitches_si.csv 及所有分析結果 CSV（共 11 份）
+│   ├── raw/            # 原始 Statcast CSV 與 Savant 官方 Active Spin 排行榜（不手動修改）
+│   └── processed/      # 清洗後 SI 數據 pitches_si.csv 及所有分析結果 CSV（共 12 份）
 ├── docs/               # 完整專題規劃書（docs/專題規劃書.md）與報告相關文件
 ├── src/
 │   ├── physics_core.py          # 運動方程、Euler/RK4、本壘板精確落地、極限與守恆律驗證
@@ -60,7 +60,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-將自動產出清洗數據與 9 份主實驗分析表至 `data/processed/`，並輸出 8 張 300 DPI 圖表（`fig1`–`fig8`）至 `figures/`。
+將自動產出清洗數據與 10 份主實驗分析表至 `data/processed/`，並輸出 8 張 300 DPI 圖表（`fig1`–`fig8`）至 `figures/`。
 
 ### 2. 執行有／無空氣阻力對比與即時互動模擬器
 
@@ -85,7 +85,7 @@ python run_drag_comparison.py --no-show
 | :--- | :--- | :--- |
 | **清洗資料** | `data/processed/pitches_si.csv` | 2026 例行賽四位投手共 7,905 顆 SI 制投球資料 |
 | **基準與稽核** | `table1_baseline_errors.csv`、`table1b_accel_validation.csv`、`table2_accel_ssw_audit.csv`、`table3_empirical_cd.csv` | 進壘／位移誤差（含 95% CI）、全程平均加速度驗證、扣除阻力後轉軸夾角差 $\Delta\phi$、實測阻力係數 $C_d$ 反推 |
-| **實驗 1–2 數據** | `exp1_spin_efficiency.csv`、`exp1_ssw_residuals.csv`、`exp1_sweeper_comparison.csv`、`exp2_environment_scan.csv`、`exp2_coors_real_vs_sim.csv` | $\eta_{\text{eff}}$ 反推（含 95% CI）、SSW 殘差拆解、大谷 vs. 鄧愷威 Sweeper、套用 $\eta_{\text{eff}}$ 環境掃描與 Coors 單場實測對照 |
+| **實驗 1–2 數據** | `exp1_spin_efficiency.csv`、`exp1b_active_spin_compare.csv`、`exp1_ssw_residuals.csv`、`exp1_sweeper_comparison.csv`、`exp2_environment_scan.csv`、`exp2_coors_real_vs_sim.csv` | $\eta_{\text{eff}}$ 反推（含 95% CI）、Savant 官方 Active Spin 對照（$r=0.907, \rho_s=0.939$）、SSW 殘差拆解、大谷 vs. 鄧愷威 Sweeper、套用 $\eta_{\text{eff}}$ 環境掃描與 Coors 單場實測對照 |
 | **阻力對照數據** | `data/processed/drag_comparison_summary.csv` | 四位投手 8 大主力球種之末速衰減、動能損耗與額外下墜量化表 |
 | **主實驗圖表** | `figures/fig1_*.png` ～ `figures/fig8_*.png` | 數值與守恆律驗證、Statcast 總覽、山本 3D 軌跡、Sweeper 拆解、$\eta_{\text{eff}}$、環境干擾、共軌效應、實測 $C_d$ 反推 |
 | **阻力對照圖／動畫** | `figures/fig_drag_comparison.png`、`figures/fig_drag_animation.gif` | 四投手有／無阻力側面軌跡與損耗對比圖、同步飛行動態 GIF |

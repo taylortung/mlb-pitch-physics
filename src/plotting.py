@@ -331,10 +331,14 @@ def plot_fig4_sweeper_comparison(sw_df: pd.DataFrame, df: pd.DataFrame | None = 
     plt.close(fig)
 
 
-def plot_fig5_spin_efficiency(eta_df: pd.DataFrame):
-    """圖 5：各球種最佳等效旋轉效率 η 與 RMSE 改善對比。"""
+def plot_fig5_spin_efficiency(
+    eta_df: pd.DataFrame,
+    active_compare_df: pd.DataFrame | None = None,
+    active_stats: dict | None = None,
+):
+    """圖 5：各球種最佳等效旋轉效率 η（對照 Savant 官方 Active Spin %）與 RMSE 改善對比。"""
     setup_matplotlib()
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.0))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.8, 5.2))
 
     short_names = {
         "yamamoto": "山本",
@@ -357,18 +361,67 @@ def plot_fig5_spin_efficiency(eta_df: pd.DataFrame):
         eta_yerr = None
 
     bars1 = ax1.bar(
-        x, eta_pct, color=colors, alpha=0.88,
+        x, eta_pct, color=colors, alpha=0.86,
         yerr=eta_yerr, capsize=3.5, error_kw=dict(ecolor="#222222", lw=1.1),
+        label="模型反推 $\\eta_{\\mathrm{eff}}$（含 95% CI）",
     )
-    for idx_b, b in enumerate(bars1):
-        h = b.get_height()
-        top_y = h + (float(eta_yerr[1, idx_b]) if eta_yerr is not None else 0.0)
-        ax1.text(b.get_x() + b.get_width() / 2, top_y + 1.6, f"{h:.0f}%", ha="center", va="bottom", fontsize=8, fontweight="bold")
+
+    has_active = (
+        active_compare_df is not None
+        and not active_compare_df.empty
+        and "active_spin_pct" in active_compare_df.columns
+    )
+    if has_active:
+        act_lookup = {
+            (str(r["pitcher"]), str(r["pitch_type"])): float(r["active_spin_pct"])
+            for _, r in active_compare_df.iterrows()
+            if pd.notna(r["active_spin_pct"])
+        }
+        act_vals = [act_lookup.get((str(r["pitcher"]), str(r["pitch_type"])), np.nan) for _, r in eta_df.iterrows()]
+        ax1.plot(
+            x, act_vals, marker="D", ms=6.8, ls="--", lw=1.3,
+            color="#1B365D", mfc="#FFD700", mec="#1B365D", mew=1.3, zorder=6,
+            label="Savant 官方 Active Spin (%)",
+        )
+        for idx_b, (b, av) in enumerate(zip(bars1, act_vals)):
+            h = b.get_height()
+            cx = b.get_x() + b.get_width() / 2
+            # 柱子數值改標於柱內中上部（太矮則標在誤差棒上方），避免與上方官方菱形重疊
+            if h >= 22.0:
+                ax1.text(cx, h * 0.48, f"{h:.0f}%", ha="center", va="center",
+                         fontsize=7.8, color="white", fontweight="bold")
+            else:
+                top_y = h + (float(eta_yerr[1, idx_b]) if eta_yerr is not None else 0.0)
+                ax1.text(cx, top_y + 1.5, f"{h:.0f}%", ha="center", va="bottom",
+                         fontsize=7.6, color="#222222", fontweight="bold")
+            if np.isfinite(av):
+                ax1.text(
+                    cx, av + 2.8, f"{av:.0f}%", ha="center", va="bottom",
+                    fontsize=7.6, color="#1B365D", fontweight="bold", zorder=7,
+                    bbox=dict(boxstyle="round,pad=0.10", fc="white", ec="none", alpha=0.82),
+                )
+
+        if active_stats and np.isfinite(active_stats.get("pearson_r", np.nan)):
+            ax1.text(
+                0.98, 0.96,
+                f"與官方 Active Spin 相關：\nPearson $r = {active_stats['pearson_r']:.2f}$\nSpearman $\\rho_s = {active_stats['spearman_rho']:.2f}$",
+                transform=ax1.transAxes, ha="right", va="top", fontsize=7.8,
+                bbox=dict(boxstyle="round,pad=0.3", fc="#F7F9FC", ec="#B0C4DE", alpha=0.94),
+            )
+        ax1.set_ylim(0, 118)
+        ax1.legend(loc="upper left", fontsize=7.6, frameon=True)
+        ax1.set_title("(a) 模型反推 $\\eta_{\\mathrm{eff}}$ vs. Savant 官方 Active Spin (%)")
+    else:
+        for idx_b, b in enumerate(bars1):
+            h = b.get_height()
+            top_y = h + (float(eta_yerr[1, idx_b]) if eta_yerr is not None else 0.0)
+            ax1.text(b.get_x() + b.get_width() / 2, top_y + 1.6, f"{h:.0f}%", ha="center", va="bottom", fontsize=8, fontweight="bold")
+        ax1.set_ylim(0, 108)
+        ax1.set_title("(a) 等效旋轉效率 $\\eta_{\\mathrm{eff}}$（含 95% Bootstrap CI）")
+
     ax1.set_xticks(x)
     ax1.set_xticklabels(labels, fontsize=8.5)
-    ax1.set_ylim(0, 108)
-    ax1.set_ylabel("模型等效旋轉效率 $\\eta_{\\mathrm{eff}}$ (%)")
-    ax1.set_title("(a) 等效旋轉效率 $\\eta_{\\mathrm{eff}}$（含 95% Bootstrap CI）")
+    ax1.set_ylabel("旋轉效率 / Active Spin (%)")
     ax1.grid(axis="y", alpha=0.3)
 
     w = 0.38
