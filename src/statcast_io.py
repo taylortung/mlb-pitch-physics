@@ -194,46 +194,5 @@ def build_processed(overwrite_raw: bool = False) -> pd.DataFrame:
 
     all_si = pd.concat(frames, ignore_index=True)
     out_path = PROCESSED_DIR / "pitches_si.csv"
-    all_si.to_csv(out_path, index=False, lineterminator="\n")
+    all_si.to_csv(out_path, index=False)
     return all_si
-
-
-def fetch_active_spin(year: int = 2026, overwrite: bool = False) -> pd.DataFrame:
-    """抓取 Baseball Savant 官方 Spin Direction / Active Spin 排行榜（四位目標投手）。
-
-    結果快取至 data/raw/savant_active_spin_<year>.csv，確保離線可重現。
-    """
-    RAW_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = RAW_DIR / f"savant_active_spin_{year}.csv"
-    if out_path.exists() and not overwrite:
-        return pd.read_csv(out_path)
-
-    import io
-    import requests
-
-    id_to_key = {info["id"]: key for key, info in PITCHERS.items()}
-    pitch_types = ["FF", "CU", "FS", "FC", "ST", "SL", "SI", "CH"]
-    frames = []
-    for pt in pitch_types:
-        url = (
-            "https://baseballsavant.mlb.com/leaderboard/spin-direction-pitches"
-            f"?year={year}&min=10&sort=1&sortDir=asc&pitch_type={pt}"
-            "&throws=&playerName=&team=&csv=true"
-        )
-        resp = requests.get(url, timeout=30)
-        resp.raise_for_status()
-        df_pt = pd.read_csv(io.StringIO(resp.text))
-        if df_pt.empty or "player_id" not in df_pt.columns:
-            continue
-        sub = df_pt[df_pt["player_id"].isin(id_to_key)].copy()
-        if not sub.empty:
-            sub["pitcher"] = sub["player_id"].map(id_to_key)
-            sub["pitch_type"] = sub["api_pitch_type"].astype(str)
-            frames.append(sub)
-
-    if not frames:
-        raise RuntimeError(f"無法自 Baseball Savant 取得 {year} 年四位投手之 Active Spin 資料")
-
-    out_df = pd.concat(frames, ignore_index=True)
-    out_df.to_csv(out_path, index=False, lineterminator="\n")
-    return out_df

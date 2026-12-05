@@ -6,7 +6,6 @@ from src.analysis_gyro_env import (
     acceleration_angle_audit,
     acceleration_validation,
     baseline_errors,
-    compare_active_spin,
     coors_real_comparison,
     environment_scan,
     estimate_empirical_cd,
@@ -26,7 +25,7 @@ from src.plotting import (
     plot_fig7_tunneling,
     plot_fig8_empirical_cd,
 )
-from src.statcast_io import PROCESSED_DIR, build_processed, fetch_active_spin
+from src.statcast_io import PROCESSED_DIR, build_processed
 
 
 def main():
@@ -108,29 +107,7 @@ def main():
         eta_rows.append(res)
     eta_df = pd.DataFrame(eta_rows)
     eta_df.to_csv(PROCESSED_DIR / "exp1_spin_efficiency.csv", index=False, lineterminator="\n")
-
-    # 4a. 對照 Baseball Savant 官方 Active Spin %
-    act_df, act_stats = None, None
-    try:
-        savant_act = fetch_active_spin(year=2026)
-        act_df, act_stats = compare_active_spin(eta_df, savant_act)
-        act_df.to_csv(PROCESSED_DIR / "exp1b_active_spin_compare.csv", index=False, lineterminator="\n")
-        print("\n=== 實驗 1a：模型反推 η_eff vs. Baseball Savant 官方 Active Spin (%) ===")
-        print(
-            act_df[
-                ["pitcher", "pitch_type", "eta_eff_pct", "active_spin_pct",
-                 "eta_minus_active_pct", "diff_measured_inferred"]
-            ].to_string(index=False)
-        )
-        print(
-            f"相關檢驗 (N={act_stats['n_matched']}): Pearson r = {act_stats['pearson_r']:.3f}, "
-            f"Spearman ρ_s = {act_stats['spearman_rho']:.3f} (p = {act_stats['spearman_p']:.2e}), "
-            f"平均差值 = {act_stats['mean_gap_pct']:+.1f} 百分點"
-        )
-    except Exception as exc:
-        print(f"提示：略過 Savant 官方 Active Spin 對照（{exc}）")
-
-    plot_fig5_spin_efficiency(eta_df, active_compare_df=act_df, active_stats=act_stats)
+    plot_fig5_spin_efficiency(eta_df)
 
     ssw_df = ssw_residual_decomposition(df, eta_df)
     ssw_df.to_csv(PROCESSED_DIR / "exp1_ssw_residuals.csv", index=False, lineterminator="\n")
