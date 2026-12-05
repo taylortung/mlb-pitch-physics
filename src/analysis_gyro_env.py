@@ -5,10 +5,14 @@ import pandas as pd
 from scipy.optimize import minimize_scalar
 
 from src.physics_core import (
+    BALL_RADIUS,
+    G,
     RHO_COORS,
     RHO_STANDARD,
     RHO_SUMMER,
     Environment,
+    derivatives,
+    lift_coefficient,
     simulate_pitch,
     spin_axis_to_vector,
 )
@@ -178,3 +182,88 @@ def environment_scan(rep_pitches: dict[str, pd.Series]) -> pd.DataFrame:
                 "flight_time_ms": res["flight_time"] * 1000.0,
             })
     return pd.DataFrame(records)
+
+
+def acceleration_angle_audit(df: pd.DataFrame, env: Environment | None = None) -> pd.DataFrame:
+    """輔助物理驗證（對齊 Smith & Smith 2020）：比較模型加速度、Statcast 實測加速度與轉軸夾角差 Δφ。
+
+    由實測氣動加速度 (ax, az + g) 反推運動推算轉軸角 φ_obs，
+    與 Hawk-Eye 光學量測轉軸 spin_axis (φ_spin) 相減：Δφ = wrap(φ_obs - φ_spin)。
+    非零 Δφ（如 Sweeper 的 +35°~+39°）即為縫線尾流效應（SSW）之直接方向證據。
+    """
+    if env is None:
+        env = Environment(rho=RHO_SUMMER)
+
+    targets = [
+        ("yamamoto", "FF"), ("yamamoto", "CU"), ("yamamoto", "FS"), ("yamamoto", "FC"),
+        ("ohtani", "FF"), ("ohtani", "ST"),
+        ("teng", "FF"), ("teng", "ST"),
+        ("misiorowski", "FF"), ("misiorowski", "SL"),
+    ]
+    rows = []
+    for p, pt in targets:
+        sub = df[(df["pitcher"] == p) & (df["pitch_type"] == pt) & (df["home_team"] != "COL")]
+        if sub.empty:
+            continue
+        med = sub.median(numeric_only=True)
+        s0 = med[["x0", "y0", "z0", "vx0", "vy0", "vz0"]].to_numpy(dtype=float)
+        omega = spin_axis_to_vector(med["spin_axis_deg"], med["spin_rad_s"], efficiency=1.0)
+        d = derivatives(0.0, s0, omega, env)
+
+        ax_r = float(med["ax_m_s2"])
+        ay_r = float(med["ay_m_s2"])
+        az_net_r = float(med["az_m_s2"]) + G
+
+        speed = float(np.linalg.norm(s0[3:6]))
+        S = BALL_RADIUS * float(med["spin_rad_s"]) / speed
+
+        # 因為純馬格努斯方向為 (-sin(φ), cos(φ)) 的反向（+ax 時 sin(φ)>0, +az_net 時 -cos(φ)>0），
+        # 故 ax ∝ sin(φ), az_net ∝ -cos(φ) -> atan2(-ax, az_net) + 180° 即對應 φ_obs
+        phi_obs = (np.rad2deg(np.arctan2(-ax_r, az_net_r)) + 180.0) % 360.0
+        phi_spin = float(med["spin_axis_deg"])
+        delta_phi = ((phi_obs - phi_spin + 180.0) % 360.0) - 180.0
+
+        rows.append({
+            "pitcher": p,
+            "pitch_type": pt,
+            "N": len(sub),
+            "S": S,
+            "C_L_eta1": lift_coefficient(S),
+            "spin_axis_deg": phi_spin,
+            "inferred_axis_deg": phi_obs,
+            "delta_phi_deg": delta_phi,
+            "sim_ax_m_s2": float(d[3]),
+            "real_ax_m_s2": ax_r,
+            "sim_ay_m_s2": float(d[4]),
+            "real_ay_m_s2": ay_r,
+            "sim_az_net_m_s2": float(d[5]) + G,
+            "real_az_net_m_s2": az_net_r,
+        })
+    return pd.DataFrame(rows)
+
+
+def coors_real_comparison(df: pd.DataFrame, min_col_n: int = 15) -> pd.DataFrame:
+    """萃取 2026 Statcast 中 Coors Field (COL) 真實出賽樣本，與非 COL 主場中位數比較。"""
+    col = df[df["home_team"] == "COL"]
+    rows = []
+    for (p, pt), grp in col.groupby(["pitcher", "pitch_type"]):
+        if len(grp) < min_col_n:
+            continue
+        non = df[(df["pitcher"] == p) & (df["pitch_type"] == pt) & (df["home_team"] != "COL")]
+        col_x = float(grp["pfx_x_m"].median() * 100.0)
+        col_z = float(grp["pfx_z_m"].median() * 100.0)
+        non_x = float(non["pfx_x_m"].median() * 100.0)
+        non_z = float(non["pfx_z_m"].median() * 100.0)
+        rows.append({
+            "pitcher": p,
+            "pitch_type": pt,
+            "N_col": len(grp),
+            "N_non_col": len(non),
+            "non_col_pfx_x_cm": non_x,
+            "col_pfx_x_cm": col_x,
+            "delta_x_cm": col_x - non_x,
+            "non_col_pfx_z_cm": non_z,
+            "col_pfx_z_cm": col_z,
+            "delta_z_cm": col_z - non_z,
+        })
+    return pd.DataFrame(rows)

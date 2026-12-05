@@ -318,13 +318,13 @@ def plot_fig5_spin_efficiency(eta_df: pd.DataFrame):
     ax1.set_xticks(x)
     ax1.set_xticklabels(labels, fontsize=8.5)
     ax1.set_ylim(0, 105)
-    ax1.set_ylabel("反推等效旋轉效率 $\\eta$ (%)")
-    ax1.set_title("(a) 各代表球種最佳等效旋轉效率")
+    ax1.set_ylabel("模型等效旋轉效率 $\\eta_{\\mathrm{eff}}$ (%)")
+    ax1.set_title("(a) 等效旋轉效率 $\\eta_{\\mathrm{eff}}$ (含 Gyro Spin 與 $C_L$ 球體差異)")
     ax1.grid(axis="y", alpha=0.3)
 
     w = 0.38
     ax2.bar(x - w / 2, eta_df["rmse_eta1_cm"], width=w, color="#888888", label="基準模型 ($\\eta = 1$)")
-    bars2 = ax2.bar(x + w / 2, eta_df["rmse_opt_cm"], width=w, color="#B22222", label="最佳化 $\\eta$ 後")
+    bars2 = ax2.bar(x + w / 2, eta_df["rmse_opt_cm"], width=w, color="#B22222", label="最佳化 $\\eta_{\\mathrm{eff}}$ 後")
     for b in bars2:
         h = b.get_height()
         ax2.text(b.get_x() + b.get_width() / 2, h + 0.6, f"{h:.1f}", ha="center", va="bottom", fontsize=7.5, color="#B22222", fontweight="bold")
@@ -332,7 +332,7 @@ def plot_fig5_spin_efficiency(eta_df: pd.DataFrame):
     ax2.set_xticklabels(labels, fontsize=8.5)
     ax2.set_ylim(0, 48)
     ax2.set_ylabel("進壘點 RMSE (cm)")
-    ax2.set_title("(b) 導入等效旋轉效率前後誤差比較")
+    ax2.set_title("(b) 導入 $\\eta_{\\mathrm{eff}}$ 前後誤差比較 (殘差反映 SSW)")
     ax2.grid(axis="y", alpha=0.3)
     ax2.legend()
 
@@ -341,8 +341,8 @@ def plot_fig5_spin_efficiency(eta_df: pd.DataFrame):
     plt.close(fig)
 
 
-def plot_fig6_environment(env_df: pd.DataFrame):
-    """圖 6：高海拔空氣密度與強風 (10 m/s) 對進壘點之偏移影響（分組長條圖）。"""
+def plot_fig6_environment(env_df: pd.DataFrame, coors_real_df: pd.DataFrame | None = None):
+    """圖 6：高海拔空氣密度（含真實 COL 數據對照）與強風 (10 m/s) 對進壘點之偏移影響。"""
     setup_matplotlib()
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.2))
 
@@ -352,8 +352,8 @@ def plot_fig6_environment(env_df: pd.DataFrame):
 
     # 左圖 (a)：Coors Field (1.010) 相較夏季海平面 (1.170) 的水平與垂直偏移
     coors = env_df[env_df["scenario"] == "Coors Field (1.010)"].set_index("pitch_label").loc[pitches]
-    b_dx = ax1.bar(x - w / 2, coors["delta_x_cm"], width=w, color="#FF7F0E", alpha=0.9, label="水平偏移 $\\Delta x$ (+x 朝一壘)")
-    b_dz = ax1.bar(x + w / 2, coors["delta_z_cm"], width=w, color="#1F77B4", alpha=0.9, label="垂直偏移 $\\Delta z$ (+z 朝上)")
+    b_dx = ax1.bar(x - w / 2, coors["delta_x_cm"], width=w, color="#FF7F0E", alpha=0.9, label="模擬水平偏移 $\\Delta x$ (+x 朝一壘)")
+    b_dz = ax1.bar(x + w / 2, coors["delta_z_cm"], width=w, color="#1F77B4", alpha=0.9, label="模擬垂直偏移 $\\Delta z$ (+z 朝上)")
 
     for bars in (b_dx, b_dz):
         for bar in bars:
@@ -363,14 +363,28 @@ def plot_fig6_environment(env_df: pd.DataFrame):
             ax1.text(bar.get_x() + bar.get_width() / 2, h + off, f"{h:+.1f}",
                      ha="center", va=va, fontsize=8.5, fontweight="bold")
 
+    # 疊加 2026 Coors Field 真實 Statcast 對照 (Misiorowski FF, N=62)
+    if coors_real_df is not None and not coors_real_df.empty:
+        m_ff = coors_real_df[(coors_real_df["pitcher"] == "misiorowski") & (coors_real_df["pitch_type"] == "FF")]
+        if not m_ff.empty:
+            row = m_ff.iloc[0]
+            rx, rz = row["delta_x_cm"], row["delta_z_cm"]
+            ax1.scatter([x[-1] - w / 2, x[-1] + w / 2], [rx, rz],
+                        s=85, marker="D", color="#FFD700", edgecolor="black", lw=1.3, zorder=6,
+                        label=f"2026 COL 實測差 (Misior. FF, N={int(row['N_col'])})")
+            ax1.text(x[-1] - w / 2, rx + 0.55, f"實測\n{rx:+.1f}", ha="center", va="bottom",
+                     fontsize=7.8, color="#8B5A00", fontweight="bold")
+            ax1.text(x[-1] + w / 2, rz - 0.55, f"實測\n{rz:+.1f}", ha="center", va="top",
+                     fontsize=7.8, color="#8B5A00", fontweight="bold")
+
     ax1.axhline(0, color="black", lw=0.9)
     ax1.set_xticks(x)
     ax1.set_xticklabels(pitches, fontsize=9)
-    ax1.set_ylim(-10, 10.5)
-    ax1.set_ylabel("相較夏季海平面之偏移 (cm)")
-    ax1.set_title("(a) 高海拔球場 Coors Field ($\\rho=1.01$ vs. $1.17$)")
+    ax1.set_ylim(-11.8, 11.2)
+    ax1.set_ylabel("相較非高海拔主場之偏移 (cm)")
+    ax1.set_title("(a) 高海拔球場 Coors Field ($\\rho=1.01$ vs. $1.17$) 與實測對照")
     ax1.grid(axis="y", alpha=0.3)
-    ax1.legend(loc="upper right", fontsize=8.5)
+    ax1.legend(loc="upper left", fontsize=7.8)
 
     # 右圖 (b)：10 m/s 順風、逆風、側風對進壘點之總偏移距離
     wind_scs = [

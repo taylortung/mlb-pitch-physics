@@ -3,7 +3,9 @@
 import pandas as pd
 
 from src.analysis_gyro_env import (
+    acceleration_angle_audit,
     baseline_errors,
+    coors_real_comparison,
     environment_scan,
     fit_spin_efficiency,
     sweeper_comparison,
@@ -39,6 +41,12 @@ def main():
     plot_fig3_yamamoto_3d(df)
     print("已輸出圖 2、圖 3。")
 
+    # 2b. 輔助物理驗證：加速度與轉軸夾角差 Δφ（Smith & Smith 2020）
+    audit_df = acceleration_angle_audit(df)
+    audit_df.to_csv(PROCESSED_DIR / "table2_accel_ssw_audit.csv", index=False)
+    print("\n=== 輔助物理驗證：實測加速度與光學轉軸夾角差 Δφ ===")
+    print(audit_df[["pitcher", "pitch_type", "N", "spin_axis_deg", "inferred_axis_deg", "delta_phi_deg", "sim_ay_m_s2", "real_ay_m_s2"]].to_string(index=False))
+
     # 3. 基準誤差驗證（表 1）
     print("正在執行基準逐球模擬（排除 COL）...")
     summary_df, _ = baseline_errors(df)
@@ -70,7 +78,7 @@ def main():
     print("\n=== 實驗 1：大谷 vs. 鄧愷威 Sweeper 拆解 ===")
     print(sw_df.to_string(index=False))
 
-    # 5. 實驗 2：環境干擾掃描（圖 6）
+    # 5. 實驗 2：環境干擾掃描＋Coors Field 實測對照（圖 6）
     rep_pitches = {
         "山本 FF": representative_pitch(df, "yamamoto", "FF"),
         "山本 CU": representative_pitch(df, "yamamoto", "CU"),
@@ -79,7 +87,11 @@ def main():
     }
     env_df = environment_scan(rep_pitches)
     env_df.to_csv(PROCESSED_DIR / "exp2_environment_scan.csv", index=False)
-    plot_fig6_environment(env_df)
+    coors_real_df = coors_real_comparison(df)
+    coors_real_df.to_csv(PROCESSED_DIR / "exp2_coors_real_vs_sim.csv", index=False)
+    print("\n=== 實驗 2 實測對照：Coors Field (COL) vs 非高海拔 ===")
+    print(coors_real_df.to_string(index=False))
+    plot_fig6_environment(env_df, coors_real_df=coors_real_df)
     print("已輸出圖 4、圖 5、圖 6。")
 
     # 6. 實驗 3：山本由伸共軌效應（圖 7）

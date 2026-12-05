@@ -23,8 +23,9 @@ mlb-pitch-physics/
 ├── src/
 │   ├── physics_core.py          # 運動方程、Euler/RK4、本壘板插值、極限驗證
 │   ├── statcast_io.py           # 抓取資料、英制轉 SI、50 ft 初速還原、清洗
-│   ├── analysis_gyro_env.py     # 實驗 1、2：旋轉效率反推、環境干擾
-│   └── analysis_tunnel.py       # 實驗 3：共軌效應、Sweeper 對比
+│   ├── analysis_gyro_env.py     # 夾角差稽核、旋轉效率反推、Sweeper 對比、環境與 COL 實測對照
+│   ├── analysis_tunnel.py       # 實驗 3：共軌效應
+│   └── plotting.py              # 統一輸出 7 張 300 DPI 圖表
 ├── notebooks/          # 探索與調圖用（核心邏輯一律放 src/）
 ├── figures/            # 輸出圖表（300 DPI PNG）
 ├── main.py             # 一鍵重現所有表格與圖表
@@ -69,5 +70,9 @@ python main.py
 
 ## 參考文獻
 
-- A. M. Nathan, "The effect of spin on the flight of a baseball," *American Journal of Physics* **76**, 119 (2008).
+- A. M. Nathan, "The effect of spin on the flight of a baseball," *American Journal of Physics* **76**, 119–124 (2008).
+- A. W. Smith & B. L. Smith, "Using baseball seams to alter a pitch direction: The seam shifted wake," *Proc. IMechE Part P: J. Sports Eng. Technol.* **235**, 21–28 (2020).
+- L. W. Alaways & M. Hubbard, "Experimental determination of baseball spin and lift," *J. Sports Sciences* **19**, 349–358 (2001).
+- A. M. Nathan, "Baseball at High Altitude," University of Illinois Physics of Baseball.
+- J. Long, J. Judge, & H. Pavlidis, "Moving Beyond Pitch Tunneling," Baseball Prospectus (2017); R. K. Adair, *The Physics of Baseball* (3rd ed., 2002).
 - Baseball Savant Statcast 欄位說明文件。
