@@ -208,11 +208,15 @@ def plot_fig3_yamamoto_3d(df: pd.DataFrame):
 
     rel_mean = np.mean(rel_pts, axis=0)
     ax3d.scatter([rel_mean[0]], [rel_mean[1]], [rel_mean[2]], color="black", marker="*", s=140, zorder=5)
-    ax3d.text(rel_mean[0], rel_mean[1], rel_mean[2] + 0.10, f"投手放球點\n($y \\approx {rel_mean[1]:.1f}$ m)", fontsize=8.5, ha="center", fontweight="bold")
+    ax3d.text(rel_mean[0], rel_mean[1], rel_mean[2] + 0.16, f"投手放球點\n($y \\approx {rel_mean[1]:.1f}$ m)", fontsize=8.5, ha="center", va="bottom", fontweight="bold")
 
-    # 本壘板／捕手位置標示
+    # 本壘板／捕手位置標示（放於好球帶右側空白處，避免遮擋軌跡線）
     ax3d.plot([-0.216, 0.216, 0.216, -0.216, -0.216], [Y_PLATE]*5, [0.46, 0.46, 1.07, 1.07, 0.46], "k--", lw=1.1, alpha=0.6)
-    ax3d.text(0.05, Y_PLATE, 1.16, "本壘板 / 捕手視角 (y = 0.43 m)", fontsize=8.5, ha="center", fontweight="bold")
+    ax3d.text(
+        0.26, Y_PLATE, 0.78, f"本壘板中央／捕手視角\n(y = {Y_PLATE:.2f} m)",
+        fontsize=8.2, ha="left", va="center", fontweight="bold",
+        bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="none", alpha=0.78),
+    )
 
     ax3d.view_init(elev=18, azim=-55)
     ax3d.set_xlabel("x (m，+x 朝一壘)")
@@ -368,7 +372,7 @@ def plot_fig5_spin_efficiency(eta_df: pd.DataFrame):
     ax1.set_xticklabels(labels, fontsize=8.5)
     ax1.set_ylim(0, 108)
     ax1.set_ylabel("模型等效旋轉效率 $\\eta_{\\mathrm{eff}}$ (%)")
-    ax1.set_title("(a) 等效旋轉效率 $\\eta_{\\mathrm{eff}}$（含 95% Bootstrap CI）")
+    ax1.set_title("(a) 等效旋轉效率 $\\eta_{\\mathrm{eff}}$（含場次 Cluster Bootstrap CI）")
     ax1.grid(axis="y", alpha=0.3)
 
     w = 0.38
@@ -433,7 +437,7 @@ def plot_fig6_environment(env_df: pd.DataFrame, coors_real_df: pd.DataFrame | No
             rx, rz = float(row["delta_x_cm"]), float(row["delta_z_cm"])
             n_games = int(row.get("n_col_games", 1))
             z_sc = float(row.get("game_level_z_score", np.nan))
-            z_note = f", 場次 $z={z_sc:.1f}\\sigma$" if np.isfinite(z_sc) else ""
+            z_note = f", 場次 $z={z_sc:.2f}\\sigma$" if np.isfinite(z_sc) else ""
             lbl_real = f"2026 COL 實測 ({n_games}場 N={int(row['N_col'])}{z_note})"
 
             has_ci = {"delta_x_ci_lo_cm", "delta_x_ci_hi_cm", "delta_z_ci_lo_cm", "delta_z_ci_hi_cm"}.issubset(row.index)

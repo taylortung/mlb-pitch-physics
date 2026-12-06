@@ -336,7 +336,7 @@ def plot_drag_comparison(
 
     b1 = ax2.bar(x - w, speed_pct, width=w, color="#1F77B4", alpha=0.9, label="末速衰減率 (%)")
     b2 = ax2.bar(x, drop_cm, width=w, color="#FF7F0E", alpha=0.9, label="額外垂直下墜 $|\\Delta z|$ (cm)")
-    b3 = ax2.bar(x + w, ke_pct, width=w, color="#B22222", alpha=0.9, label="動能損耗率 (%)")
+    b3 = ax2.bar(x + w, ke_pct, width=w, color="#B22222", alpha=0.9, label="末端動能差 (%)")
 
     for bars in (b1, b2, b3):
         for bar in bars:
@@ -359,7 +359,7 @@ def plot_drag_comparison(
     ax2.set_xticks(x)
     ax2.set_xticklabels(xtick_labels, fontsize=8.4)
     ax2.set_ylim(0, max(y_top, 10.0))
-    ax2.set_ylabel("損耗百分比 (%) 或 額外下墜距離 (cm)")
+    ax2.set_ylabel("比例 (%) 或 額外下墜距離 (cm)")
     ax2.set_title("(b) 四位投手主力球種之空氣阻力效應量化對比")
     ax2.grid(axis="y", alpha=0.3)
     ax2.legend(loc="upper right", fontsize=8.0, frameon=True)
@@ -395,7 +395,7 @@ def _create_animation_artists(ax1, ax2) -> dict:
     (conn_line,) = ax1.plot([], [], color="#555555", ls="-", lw=1.2, alpha=0.7)
     (ball_nd,) = ax1.plot([], [], marker="o", ms=9.5, mfc="white", mec="#1F77B4", mew=2.2, zorder=6)
     (ball_dg,) = ax1.plot([], [], marker="o", ms=9.5, mfc="#B22222", mec="black", mew=1.0, zorder=6)
-    ax1.axvline(Y_PLATE, color="#444444", ls="--", lw=1.1, alpha=0.65, label="本壘板前緣")
+    ax1.axvline(Y_PLATE, color="#444444", ls="--", lw=1.1, alpha=0.65, label="本壘板中央")
     end_box = ax1.text(
         0.97, 0.95, "",
         transform=ax1.transAxes, ha="right", va="top", fontsize=8.3, fontweight="bold",

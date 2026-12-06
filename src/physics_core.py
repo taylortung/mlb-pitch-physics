@@ -27,7 +27,7 @@ CD_DEFAULT = 0.346                 # 阻力係數（常數一階近似）
 
 # ---- 關鍵位置（m）----
 FT = 0.3048
-Y_PLATE = 17.0 / 12.0 * FT         # 本壘板前緣，約 0.4318 m
+Y_PLATE = 8.5 / 12.0 * FT          # 2026 Statcast (ABS) 本壘板中央基準面，約 0.2159 m
 Y_DECISION = 23.8 * FT             # 打者決策點，約 7.25 m
 
 
@@ -173,14 +173,13 @@ def simulate_pitch(
     y_target: float = Y_PLATE,
     compute_pfx: bool = True,
 ) -> dict:
-    """從初狀態積分到 y_target（預設本壘板前緣）。
+    """從初狀態積分到 y_target（預設 2026 Statcast 本壘板中央 y = 8.5/12 ft）。
 
     RK4 跨過目標平面時以局部微步長 + Newton-Raphson 精確落地以維持 O(dt^4) 精度；
     Euler 則以線性插值終止。
 
-    實測 2026 Statcast（Hawk-Eye）之 pfx_x / pfx_z 為自放球點（release_pos_y）
-    至本壘板前緣（17/12 ft）之純非重力位移，因此關閉馬格努斯力的對照軌跡
-    自 init_state 起算以對齊實測口徑。
+    模型理論位移 pfx_x / pfx_z 定義為自同一放球初狀態起算、完整馬格努斯軌跡與
+    關閉馬格努斯力（C_L = 0、保留重力與阻力）對照軌跡於目標平面之進壘差值。
 
     回傳 dict：
         trajectory  : (N, 7) 陣列 [t, x, y, z, vx, vy, vz]
@@ -216,7 +215,7 @@ def simulate_pitch(
             k1 = _fast_deriv(s, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc)
             s_next = tuple(s[i] + dt * k1[i] for i in range(6))
 
-        # 偵測是否跨過目標平面（本壘板前緣）
+        # 偵測是否跨過目標平面（本壘板中央）
         if s[1] >= y_target > s_next[1]:
             dy = s[1] - s_next[1]
             alpha = (s[1] - y_target) / dy if dy != 0.0 else 0.0

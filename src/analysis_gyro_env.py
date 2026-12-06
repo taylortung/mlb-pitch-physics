@@ -71,15 +71,30 @@ def _flight_time_const_acc_vec(
 
 
 def _bootstrap_rmse_ci(
-    sq_errs: np.ndarray, n_boot: int = 1000, seed: int = 42
+    sq_errs: np.ndarray,
+    groups: np.ndarray | None = None,
+    n_boot: int = 1000,
+    seed: int = 42,
 ) -> tuple[float, float]:
-    """對平方誤差陣列進行向量化 bootstrap，回傳 RMSE 之 95% 信賴區間。"""
+    """對平方誤差陣列進行向量化（場次 cluster）bootstrap，回傳 RMSE 之 95% 信賴區間。"""
     arr = np.asarray(sq_errs, dtype=float)
     n = len(arr)
     if n < 2:
         val = float(np.sqrt(arr.mean())) if n == 1 else np.nan
         return val, val
     rng = np.random.default_rng(seed)
+    if groups is not None:
+        grp_arr = np.asarray(groups)
+        uniq, inv = np.unique(grp_arr, return_inverse=True)
+        n_grp = len(uniq)
+        if n_grp >= 3:
+            grp_sse = np.bincount(inv, weights=arr, minlength=n_grp)
+            grp_cnt = np.bincount(inv, minlength=n_grp).astype(float)
+            boot_g = rng.integers(0, n_grp, size=(n_boot, n_grp))
+            boot_mse = grp_sse[boot_g].sum(axis=1) / grp_cnt[boot_g].sum(axis=1)
+            boot_rmse = np.sqrt(boot_mse)
+            lo, hi = np.percentile(boot_rmse, [2.5, 97.5])
+            return float(lo), float(hi)
     idx = rng.integers(0, n, size=(n_boot, n))
     boot_rmse = np.sqrt(arr[idx].mean(axis=1))
     lo, hi = np.percentile(boot_rmse, [2.5, 97.5])
@@ -98,6 +113,7 @@ def simulate_dataframe(df: pd.DataFrame, env: Environment | None = None, efficie
     states = df[["x0", "y0", "z0", "vx0", "vy0", "vz0"]].to_numpy(dtype=float)
     pitchers = df["pitcher"].to_numpy()
     pitch_types = df["pitch_type"].to_numpy()
+    game_pks = df["game_pk"].to_numpy() if "game_pk" in df.columns else np.arange(len(df))
     spin_axes = df["spin_axis_deg"].to_numpy(dtype=float)
     spin_rads = df["spin_rad_s"].to_numpy(dtype=float)
     plate_xs = df["plate_x_m"].to_numpy(dtype=float)
@@ -117,6 +133,7 @@ def simulate_dataframe(df: pd.DataFrame, env: Environment | None = None, efficie
         records.append({
             "pitcher": pitchers[i],
             "pitch_type": pitch_types[i],
+            "game_pk": game_pks[i],
             "sim_plate_x_m": res["plate_x"],
             "sim_plate_z_m": res["plate_z"],
             "sim_pfx_x_m": res["pfx_x"],
@@ -146,7 +163,9 @@ def baseline_errors(df: pd.DataFrame, env: Environment | None = None) -> tuple[p
     for (pitcher, pt), grp in sim_df.groupby(["pitcher", "pitch_type"]):
         plate_sq = (grp["err_plate_dist_cm"] ** 2).to_numpy(dtype=float)
         plate_rmse = float(np.sqrt(plate_sq.mean()))
-        rmse_lo, rmse_hi = _bootstrap_rmse_ci(plate_sq, n_boot=1000, seed=42)
+        rmse_lo, rmse_hi = _bootstrap_rmse_ci(
+            plate_sq, groups=grp["game_pk"].to_numpy(), n_boot=1000, seed=42
+        )
         pfx_rmse = float(np.sqrt((grp["err_pfx_dist_cm"] ** 2).mean()))
         mean_real_pfx = float(grp["real_pfx_dist_cm"].mean())
         pfx_rel_pct = (100.0 * pfx_rmse / mean_real_pfx) if mean_real_pfx > 1e-9 else np.nan
@@ -208,18 +227,24 @@ def acceleration_validation(
     return pd.DataFrame(rows).sort_values(["pitcher", "N"], ascending=[True, False]).reset_index(drop=True)
 
 
-def fit_spin_efficiency(df_pitch_type: pd.DataFrame, env: Environment | None = None, max_sample: int = 80) -> dict:
-    """以 scipy.optimize.minimize_scalar 在 η ∈ [0, 1] 反推最佳有效轉速比。
+def fit_spin_efficiency(
+    df_pitch_type: pd.DataFrame,
+    env: Environment | None = None,
+    max_sample: int | None = None,
+) -> dict:
+    """以 scipy.optimize.minimize_scalar 在 η ∈ [0, 1] 反推模型等效旋轉效率 η_eff。
 
-    為兼顧速度與統計代表性，若樣本數超過 max_sample，採固定隨機種子抽樣。
+    預設使用全部非 COL 樣本（max_sample=None，與基準驗證表完全一致），並同時執行：
+    1. 以 game_pk 為抽樣單位之 1,000 次場次層級 cluster bootstrap 求 95% 信賴區間；
+    2. 依時間排序場次 70% 訓練組／30% 獨立測試組切分，評估樣本外（out-of-sample）RMSE。
     """
     if env is None:
         env = Environment(rho=RHO_SUMMER)
 
-    sub = df_pitch_type[df_pitch_type["home_team"] != "COL"]
+    sub = df_pitch_type[df_pitch_type["home_team"] != "COL"].copy()
     if sub.empty:
         raise ValueError("排除 COL 後無可用投球資料，無法反推旋轉效率 η")
-    if len(sub) > max_sample:
+    if max_sample is not None and len(sub) > max_sample:
         sub = sub.sample(n=max_sample, random_state=42)
     sub = sub.reset_index(drop=True)
 
@@ -229,36 +254,56 @@ def fit_spin_efficiency(df_pitch_type: pd.DataFrame, env: Environment | None = N
     real_px = sub["plate_x_m"].to_numpy(dtype=float)
     real_pz = sub["plate_z_m"].to_numpy(dtype=float)
 
-    def _sq_errs_for_eta(eta: float) -> np.ndarray:
-        sq_errs = np.empty(len(sub), dtype=float)
-        for i in range(len(sub)):
+    def _sq_errs_subset(eta: float, idx_mask: np.ndarray | None = None) -> np.ndarray:
+        indices = np.arange(len(sub)) if idx_mask is None else np.flatnonzero(idx_mask)
+        sq_errs = np.empty(len(indices), dtype=float)
+        for j, i in enumerate(indices):
             omega = spin_axis_to_vector(axes[i], spins[i], efficiency=eta)
             res = simulate_pitch(states[i], omega, env=env, compute_pfx=False)
             dx = (res["plate_x"] - real_px[i]) * 100.0
             dz = (res["plate_z"] - real_pz[i]) * 100.0
-            sq_errs[i] = dx * dx + dz * dz
+            sq_errs[j] = dx * dx + dz * dz
         return sq_errs
 
     def rmse_for_eta(eta: float) -> float:
-        return float(np.sqrt(_sq_errs_for_eta(eta).mean()))
+        return float(np.sqrt(_sq_errs_subset(eta).mean()))
 
     rmse_eta1 = rmse_for_eta(1.0)
     opt = minimize_scalar(rmse_for_eta, bounds=(0.0, 1.0), method="bounded", options={"xatol": 1e-3})
 
-    # 以格點預計算每球平方誤差 + 向量化 bootstrap 求 η 與最佳 RMSE 之 95% 信賴區間
+    # 以格點預計算每球平方誤差 + game_pk 場次層級 cluster bootstrap 求 95% CI
     eta_grid = np.linspace(0.0, 1.0, 26)
-    err2_mat = np.vstack([_sq_errs_for_eta(float(e)) for e in eta_grid])  # (26, n_eval)
+    err2_mat = np.vstack([_sq_errs_subset(float(e)) for e in eta_grid])  # (26, n_eval)
     n_eval = len(sub)
     rng = np.random.default_rng(42)
     n_boot = 1000
-    boot_idx = rng.integers(0, n_eval, size=(n_boot, n_eval))
-    # 每個 bootstrap 樣本在各格點上的平均平方誤差 (n_boot, 26)
-    boot_mse = np.empty((n_boot, len(eta_grid)), dtype=float)
-    for k in range(len(eta_grid)):
-        boot_mse[:, k] = err2_mat[k][boot_idx].mean(axis=1)
+
+    if "game_pk" in sub.columns:
+        _, g_inv = np.unique(sub["game_pk"].to_numpy(), return_inverse=True)
+        n_games = int(g_inv.max() + 1)
+    else:
+        g_inv = np.arange(n_eval)
+        n_games = n_eval
+
+    if n_games >= 3:
+        game_cnt = np.bincount(g_inv, minlength=n_games).astype(float)
+        game_sse = np.vstack([
+            np.bincount(g_inv, weights=err2_mat[k], minlength=n_games)
+            for k in range(len(eta_grid))
+        ])  # (26, n_games)
+        boot_g = rng.integers(0, n_games, size=(n_boot, n_games))
+        boot_tot_n = game_cnt[boot_g].sum(axis=1)  # (n_boot,)
+        boot_mse = np.empty((n_boot, len(eta_grid)), dtype=float)
+        for k in range(len(eta_grid)):
+            boot_mse[:, k] = game_sse[k][boot_g].sum(axis=1) / boot_tot_n
+    else:
+        boot_idx = rng.integers(0, n_eval, size=(n_boot, n_eval))
+        boot_mse = np.empty((n_boot, len(eta_grid)), dtype=float)
+        for k in range(len(eta_grid)):
+            boot_mse[:, k] = err2_mat[k][boot_idx].mean(axis=1)
+
     best_k = np.argmin(boot_mse, axis=1)
     boot_eta = eta_grid[best_k].copy()
-    # 內部格點做三點拋物線頂點內插，提升 CI 解析度
     interior = (best_k > 0) & (best_k < len(eta_grid) - 1)
     if np.any(interior):
         b_rows = np.where(interior)[0]
@@ -276,6 +321,32 @@ def fit_spin_efficiency(df_pitch_type: pd.DataFrame, env: Environment | None = N
     eta_ci_lo, eta_ci_hi = np.percentile(boot_eta, [2.5, 97.5])
     rmse_ci_lo, rmse_ci_hi = np.percentile(boot_rmse_opt, [2.5, 97.5])
 
+    # 依場次時間先後 70% 訓練組 / 30% 獨立測試組進行樣本外驗證 (out-of-sample validation)
+    if "game_pk" in sub.columns and n_games >= 2:
+        sort_cols = ["game_date", "game_pk"] if "game_date" in sub.columns else ["game_pk"]
+        ordered_games = (
+            sub[sort_cols].drop_duplicates().sort_values(sort_cols)["game_pk"].to_numpy()
+        )
+        n_train_games = max(1, min(len(ordered_games) - 1, int(round(0.7 * len(ordered_games)))))
+        train_games = set(ordered_games[:n_train_games].tolist())
+        train_mask = sub["game_pk"].isin(train_games).to_numpy()
+        test_mask = ~train_mask
+        opt_tr = minimize_scalar(
+            lambda e: float(np.sqrt(_sq_errs_subset(float(e), train_mask).mean())),
+            bounds=(0.0, 1.0), method="bounded", options={"xatol": 1e-3},
+        )
+        eta_train = float(opt_tr.x)
+        rmse_test_eta1 = float(np.sqrt(_sq_errs_subset(1.0, test_mask).mean()))
+        rmse_test_opt = float(np.sqrt(_sq_errs_subset(eta_train, test_mask).mean()))
+        n_train = int(train_mask.sum())
+        n_test = int(test_mask.sum())
+    else:
+        eta_train = float(opt.x)
+        rmse_test_eta1 = rmse_eta1
+        rmse_test_opt = float(opt.fun)
+        n_train = n_eval
+        n_test = 0
+
     return {
         "eta_opt": float(opt.x),
         "eta_ci_lo": float(eta_ci_lo),
@@ -285,6 +356,12 @@ def fit_spin_efficiency(df_pitch_type: pd.DataFrame, env: Environment | None = N
         "rmse_opt_ci_lo_cm": float(rmse_ci_lo),
         "rmse_opt_ci_hi_cm": float(rmse_ci_hi),
         "n_eval": n_eval,
+        "n_games": n_games,
+        "n_train": n_train,
+        "n_test": n_test,
+        "eta_train": eta_train,
+        "rmse_test_eta1_cm": rmse_test_eta1,
+        "rmse_test_opt_cm": rmse_test_opt,
     }
 
 

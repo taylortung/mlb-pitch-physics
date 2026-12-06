@@ -2,7 +2,7 @@
 
 視角與設計原則：
 - 採用「真實捕手視角針孔透視投影（Catcher's-Eye Perspective）」：假設捕手蹲在本壘後方
-  (y_eye = -2.2 m, z_eye = 0.85 m) 平視投手丘，將三維飛行軌跡投影至本壘前緣平面 (y = Y_PLATE)。
+  (y_eye = -2.2 m, z_eye = 0.85 m) 平視投手丘，將三維飛行軌跡投影至本壘中央平面 (y = Y_PLATE)。
 - 在本壘處保持嚴格 1:1 真實公分比例（好球帶與進壘點即為真實公分座標），同時保留遠端投手丘、
   放球點與距離遞近的球體透視放大效應，清楚突顯有無 SSW 所造成逾 21~23 cm 的升力落差。
 - 一律使用 SI 制，僅依賴既有 `src.*` 模組，不修改任何現有程式碼。
@@ -52,7 +52,7 @@ REPORT_TITLE = "大谷翔平 vs. 鄧愷威 Sweeper 捕手視角軌跡模擬：�
 
 
 def _project_catcher_view(x_m: np.ndarray | float, y_m: np.ndarray | float, z_m: np.ndarray | float):
-    """將 3D 空間座標 (m) 針孔透視投影至本壘前緣平面 (y = Y_PLATE)，回傳 (X_cm, Z_cm, scale)。"""
+    """將 3D 空間座標 (m) 針孔透視投影至本壘中央平面 (y = Y_PLATE)，回傳 (X_cm, Z_cm, scale)。"""
     x_arr = np.asarray(x_m, dtype=float)
     y_arr = np.asarray(y_m, dtype=float)
     z_arr = np.asarray(z_m, dtype=float)
@@ -585,8 +585,9 @@ def plot_sweeper_ssw_static(specs: dict[str, dict], out_path: Path | None = None
             f"   ★ SSW 總位移差：{item['ssw_dist_cm']:.1f} cm（垂直拉抬 {item['ssw_dz_cm']:+.1f} cm）"
         )
 
+    avg_eta = float(np.mean([specs[p]["eta_opt"] for p in SWEEPER_PITCHERS]))
     ax.plot([], [], color="#333333", ls="-", lw=3.5, label="實線 / 實心：有 SSW（含縫線尾流效應）")
-    ax.plot([], [], color="#333333", ls="--", lw=2.5, label="虛線 / 空心：無 SSW（僅馬格努斯，$\\eta_{\\mathrm{eff}} \\approx 0.35$）")
+    ax.plot([], [], color="#333333", ls="--", lw=2.5, label=f"虛線 / 空心：無 SSW（僅馬格努斯，$\\eta_{{\\mathrm{{eff}}}} \\approx {avg_eta:.2f}$）")
     ax.scatter([], [], s=140, marker="*", color="#666666", edgecolor="black", label="遠端放球點 ($y \\approx 16.5$ m)")
 
     ax.legend(
