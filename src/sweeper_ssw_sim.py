@@ -728,14 +728,22 @@ def _render_catcher_frame(
     """更新單一物理時刻 t_curr（s）的捕手視角透視影格並回傳 Artists。"""
     compact = bool(artists.get("compact", False))
     if compact:
+        eta_str = "/".join(
+            f"{float(np.clip(pair_res[p]['spec']['eta_opt'] * eta_mult, 0.0, 1.0)) * 100.0:.1f}%"
+            for p in active_pitchers
+        )
         hud_lines = [
-            f"【即時狀態】t = {t_curr * 1000.0:5.1f} ms ｜ SSW {ssw_scale * 100:.0f}% ｜ η {eta_mult:.2f}×",
+            f"【即時狀態】t = {t_curr * 1000.0:5.1f} ms ｜ SSW {ssw_scale * 100:.0f}% ｜ η={eta_str} ({eta_mult:.2f}×)",
         ]
     else:
+        eta_str = " / ".join(
+            f"{pair_res[p]['spec']['short_zh']} {float(np.clip(pair_res[p]['spec']['eta_opt'] * eta_mult, 0.0, 1.0)) * 100.0:.1f}%"
+            for p in active_pitchers
+        )
         hud_lines = [
             "【即時物理狀態儀表板】",
             f"飛行時間 t = {t_curr * 1000.0:5.1f} ms",
-            f"SSW 強度 = {ssw_scale * 100:.0f}% ｜ η 倍率 = {eta_mult:.2f}×",
+            f"SSW 強度 = {ssw_scale * 100:.0f}% ｜ η = {eta_str} ({eta_mult:.2f}×)",
             "",
         ]
 
