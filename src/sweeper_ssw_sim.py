@@ -661,13 +661,13 @@ def _create_catcher_anim_artists(
         panel_ax.legend(
             handles, labels,
             loc="upper left", bbox_to_anchor=(0.0, 1.00),
-            fontsize=10.1, frameon=True, facecolor="white", edgecolor="#C8D0DC",
-            borderpad=0.55, labelspacing=0.42, handlelength=2.2,
+            fontsize=9.5, frameon=True, facecolor="white", edgecolor="#C8D0DC",
+            borderpad=0.45, labelspacing=0.36, handlelength=2.1,
         )
         hud = panel_ax.text(
-            0.0, 0.56, "", transform=panel_ax.transAxes, ha="left", va="top",
-            fontsize=10.5, linespacing=1.42,
-            bbox=dict(boxstyle="round,pad=0.52", fc="#F7F9FC", ec="#9EB4CC", lw=1.4, alpha=0.97),
+            0.0, 0.01, "", transform=panel_ax.transAxes, ha="left", va="bottom",
+            fontsize=9.8, linespacing=1.34,
+            bbox=dict(boxstyle="round,pad=0.46", fc="#F7F9FC", ec="#9EB4CC", lw=1.4, alpha=0.97),
             zorder=9,
         )
     elif compact:
