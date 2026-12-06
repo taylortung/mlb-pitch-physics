@@ -666,12 +666,13 @@ def _create_catcher_anim_artists(ax, specs: dict[str, dict], compact: bool = Fal
         )
     else:
         ax.legend(
-            loc="upper left", bbox_to_anchor=(1.035, 1.00),
-            fontsize=9.2, frameon=True, facecolor="white", edgecolor="#C8D0DC", borderpad=0.6, labelspacing=0.5,
+            loc="upper left", bbox_to_anchor=(1.03, 1.00),
+            fontsize=11.0, frameon=True, facecolor="white", edgecolor="#C8D0DC",
+            borderpad=0.72, labelspacing=0.56, handlelength=2.3,
         )
         hud = ax.text(
-            1.035, 0.62, "", transform=ax.transAxes, ha="left", va="top", fontsize=9.5, linespacing=1.40,
-            bbox=dict(boxstyle="round,pad=0.50", fc="#F7F9FC", ec="#9EB4CC", lw=1.4, alpha=0.97),
+            1.03, 0.645, "", transform=ax.transAxes, ha="left", va="top", fontsize=11.4, linespacing=1.48,
+            bbox=dict(boxstyle="round,pad=0.62", fc="#F7F9FC", ec="#9EB4CC", lw=1.5, alpha=0.97),
             zorder=9,
         )
     return {"pitchers": pitcher_artists, "hud": hud, "compact": compact}
@@ -828,7 +829,7 @@ def save_sweeper_ssw_animation_gif(
 
     pair_res = run_pair_simulation(specs, ssw_scale=1.0, eta_mult=1.0, align_release=False, include_eta1=False)
     fig = plt.figure(figsize=(13.6, 7.7))
-    ax = fig.add_axes([0.055, 0.095, 0.545, 0.815])
+    ax = fig.add_axes([0.055, 0.095, 0.515, 0.815])
     fig.suptitle(REPORT_TITLE, fontsize=13.8, fontweight="bold", y=0.968)
     artists = _create_catcher_anim_artists(ax, specs)
     _configure_catcher_backgrounds(artists, pair_res, SWEEPER_PITCHERS, include_eta1=False)
