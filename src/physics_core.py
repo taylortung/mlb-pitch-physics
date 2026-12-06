@@ -1,7 +1,8 @@
 """物理引擎：3D 棒球飛行運動方程與數值積分器。
 
-座標系（與 Statcast 一致，捕手視角）：
-    原點在本壘板尖端地面；+x 指向一壘側，+y 指向投手丘，+z 垂直向上。
+座標系（與 Statcast 一致，捕手視角右手座標系）：
+    原點位於本壘板捕手側尖端之地面投影；+x 指向一壘側，+y 指向投手丘，+z 垂直向上。
+    Y_PLATE = 8.5/12 ft (0.2159 m) 係由原點沿 +y 軸量至本壘板中央平面（2026 ABS 新制）。
 單位：一律 SI 制。
 
 運動方程：
@@ -42,18 +43,23 @@ class Environment:
 
 
 def lift_coefficient(S: float) -> float:
-    """馬格努斯升力係數 C_L(S) = 1 / (2.32 + 0.4 / S)（Nathan 2008）。"""
+    """馬格努斯升力係數 C_L(S) = 1 / (2.32 + 0.4 / S)。
+
+    本研究採用 UIUC Physics of Baseball 3D Trajectory Calculator 的經驗參數化；
+    請勿將此有理式直接標為 Nathan (2008) 論文的原始公式。
+    """
     if S <= 0.0:
         return 0.0
     return 1.0 / (2.32 + 0.4 / S)
 
 
 def spin_axis_to_vector(spin_axis_deg: float, spin_rad_s: float = 1.0, efficiency: float = 1.0) -> np.ndarray:
-    """把 Statcast spin_axis（捕手視角，180° = 純上旋）轉成 3D 有效旋轉向量（rad/s）。
+    """把 Statcast 二維 spin_axis（捕手視角 x-z 平面，180° = 純後旋 backspin）建立為 3D 近似有效旋轉向量（rad/s）。
 
+    明確模型假設：令 omega_y = 0，將平行飛行方向之螺旋分量吸收於模型等效縮放參數 efficiency 中。
     捕手視角（球往 -y 飛）：
         omega_x = cos(phi), omega_z = sin(phi)
-        180° -> (-1, 0, 0)，與 (0, -1, 0) 外積得 (0, 0, +1)（純上旋）
+        180° -> (-1, 0, 0)，與 (0, -1, 0) 外積得 (0, 0, +1)（純後旋 backspin，向上升力）
         210° -> (-0.866, 0, -0.5)，外積得 (-0.5, 0, +0.866)（右投四縫線朝三壘側竄）
     """
     phi = np.deg2rad(spin_axis_deg)
@@ -175,27 +181,42 @@ def simulate_pitch(
 ) -> dict:
     """從初狀態積分到 y_target（預設 2026 Statcast 本壘板中央 y = 8.5/12 ft）。
 
-    RK4 跨過目標平面時以局部微步長 + Newton-Raphson 精確落地以維持 O(dt^4) 精度；
+    RK4 跨過目標平面時以 [0, dt] bracket 保護之 safeguarded Newton-Raphson 精確求根並驗收殘差
+    （|y - y_target| < 1e-10 m），以維持 O(dt^4) 精度；若未收斂或未於步數內抵達目標平面則拋出 RuntimeError。
     Euler 則以線性插值終止。
 
-    模型理論位移 pfx_x / pfx_z 定義為自同一放球初狀態起算、完整馬格努斯軌跡與
+    模型反事實位移 pfx_x / pfx_z 定義為自同一放球初狀態起算、完整馬格努斯軌跡與
     關閉馬格努斯力（C_L = 0、保留重力與阻力）對照軌跡於目標平面之進壘差值。
 
     回傳 dict：
-        trajectory  : (N, 7) 陣列 [t, x, y, z, vx, vy, vz]
+        trajectory       : (N, 7) 陣列 [t, x, y, z, vx, vy, vz]
         plate_x, plate_z : 進壘點（m）
-        flight_time : 飛行時間（s）
-        pfx_x, pfx_z : 自放球點起算、扣除 C_L = 0 對照軌跡之理論位移（m）
+        flight_time      : 飛行時間（s）
+        pfx_x, pfx_z     : 自放球點起算、扣除 C_L = 0 對照軌跡之反事實位移（m）
+        root_residual_m  : 終止平面 y 軸求根殘差（m）
+        root_iterations  : 終止平面求根迭代次數
+        reached_target   : 是否成功抵達並收斂於 y_target
     """
     if env is None:
         env = Environment()
     method_l = method.lower()
     if method_l not in ("rk4", "euler"):
         raise ValueError(f"不支援的積分方法：{method}，請使用 'rk4' 或 'euler'")
+    if dt <= 0.0:
+        raise ValueError(f"時間步長 dt 必須大於 0，實際為 {dt}")
     use_rk4 = method_l == "rk4"
 
-    s = tuple(float(v) for v in init_state)
-    ox, oy, oz = float(omega_vec[0]), float(omega_vec[1]), float(omega_vec[2])
+    init_arr = np.asarray(init_state, dtype=float)
+    omega_arr = np.asarray(omega_vec, dtype=float)
+    if init_arr.shape != (6,):
+        raise ValueError(f"init_state 必須為長度 6 的一維陣列，實際形狀為 {init_arr.shape}")
+    if omega_arr.shape != (3,):
+        raise ValueError(f"omega_vec 必須為長度 3 的一維陣列，實際形狀為 {omega_arr.shape}")
+    if init_arr[1] < y_target:
+        raise ValueError(f"初始位置 y0={init_arr[1]:.4f} m 已小於目標平面 y_target={y_target:.4f} m")
+
+    s = tuple(float(v) for v in init_arr)
+    ox, oy, oz = float(omega_arr[0]), float(omega_arr[1]), float(omega_arr[2])
     omega_mag = (ox * ox + oy * oy + oz * oz) ** 0.5
     wx, wy, wz = float(env.wind[0]), float(env.wind[1]), float(env.wind[2])
     coeff = 0.5 * env.rho * BALL_AREA / BALL_MASS
@@ -206,6 +227,9 @@ def simulate_pitch(
     t = 0.0
     max_steps = int(3.0 / dt) + 1
     records = [(t, *s)]
+    reached_target = False
+    root_residual_m = float("nan")
+    root_iterations = 0
 
     for _ in range(max_steps):
         t_next = t + dt
@@ -220,29 +244,62 @@ def simulate_pitch(
             dy = s[1] - s_next[1]
             alpha = (s[1] - y_target) / dy if dy != 0.0 else 0.0
             if use_rk4:
-                dt_rem = alpha * dt
-                for _ in range(2):
-                    s_try = _rk4_step_fast(
-                        s, dt_rem, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc
+                lo, hi = 0.0, dt
+                f_lo = s[1] - y_target
+                f_hi = s_next[1] - y_target
+                if f_lo < 0.0 or f_hi > 0.0:
+                    raise RuntimeError(
+                        f"無效的求根區間：f(0)={f_lo:.3e} m, f(dt)={f_hi:.3e} m"
                     )
-                    if abs(s_try[4]) > 1e-12:
-                        dt_rem = min(max(dt_rem - (s_try[1] - y_target) / s_try[4], 0.0), dt)
-                s_end = _rk4_step_fast(
-                    s, dt_rem, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc
-                )
-                s_end = (s_end[0], y_target, s_end[2], s_end[3], s_end[4], s_end[5])
-                t_end = t + dt_rem
+                if f_lo == 0.0:
+                    s_end = s
+                    t_end = t
+                    root_residual_m = 0.0
+                    root_iterations = 0
+                else:
+                    tau = min(max(alpha * dt, lo), hi)
+                    s_try = s
+                    f_val = f_lo
+                    for it in range(1, 51):
+                        root_iterations = it
+                        s_try = _rk4_step_fast(
+                            s, tau, ox, oy, oz, omega_mag, wx, wy, wz, coeff, cd, use_magnus, g_acc
+                        )
+                        f_val = s_try[1] - y_target
+                        if f_val > 0.0:
+                            lo = tau
+                        else:
+                            hi = tau
+                        if abs(f_val) < 1e-12 or ((hi - lo) < 1e-14 and abs(f_val) < 1e-10):
+                            break
+                        vy = s_try[4]
+                        if abs(vy) > 1e-12:
+                            cand = tau - f_val / vy
+                            tau = cand if (lo < cand < hi) else 0.5 * (lo + hi)
+                        else:
+                            tau = 0.5 * (lo + hi)
+                    if abs(f_val) >= 1e-10:
+                        raise RuntimeError(
+                            f"RK4 本壘終止求根未收斂：residual={f_val:.3e} m, iterations={root_iterations}"
+                        )
+                    s_end = s_try
+                    t_end = t + tau
+                    root_residual_m = float(f_val)
             else:
                 t_end = t + alpha * (t_next - t)
                 s_end = tuple(s[i] + alpha * (s_next[i] - s[i]) for i in range(6))
-                s_end = (s_end[0], y_target, s_end[2], s_end[3], s_end[4], s_end[5])
+                root_residual_m = float(s_end[1] - y_target)
+                root_iterations = 1
+            reached_target = True
             records.append((t_end, *s_end))
             break
 
         t, s = t_next, s_next
         records.append((t, *s))
     else:
-        t_end, s_end = t, s
+        raise RuntimeError(
+            f"trajectory did not reach target plane y={y_target:.4f} m within {max_steps * dt:.2f} s"
+        )
 
     traj = np.asarray(records, dtype=float)
 
@@ -267,6 +324,9 @@ def simulate_pitch(
         "flight_time": float(t_end),
         "pfx_x": pfx_x,
         "pfx_z": pfx_z,
+        "root_residual_m": root_residual_m,
+        "root_iterations": root_iterations,
+        "reached_target": reached_target,
     }
 
 

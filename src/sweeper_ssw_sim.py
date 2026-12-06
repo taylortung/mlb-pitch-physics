@@ -48,7 +48,7 @@ LABEL_TO_MODE = {v: k for k, v in MODE_LABELS.items()}
 # 捕手眼位座標（本壘後方約 2.2 m、蹲姿眼高 0.85 m）
 Y_EYE = -2.20
 Z_EYE = 0.85
-REPORT_TITLE = "大谷翔平 vs. 鄧愷威 Sweeper 捕手視角軌跡模擬：縫線尾流效應（SSW）影響對比"
+REPORT_TITLE = "大谷翔平 vs. 鄧愷威 Sweeper 捕手視角透視對比：純馬格努斯 vs. 現象學校準軌跡"
 
 
 def _project_catcher_view(x_m: np.ndarray | float, y_m: np.ndarray | float, z_m: np.ndarray | float):
@@ -153,28 +153,49 @@ def simulate_pitch_with_ssw(
     max_steps = int(5.0 / dt) + 10
     rows = [np.concatenate([[t], s])]
 
+    reached_target = False
     for _ in range(max_steps):
         if s[1] <= y_target:
+            reached_target = True
             break
         s_next = _step_rk4_ssw(s, dt, omega, env, c_ssw_x, c_ssw_z)
         if s_next[1] < y_target:
-            dt_rem = (y_target - s[1]) / s[4] if abs(s[4]) > 1e-12 else 0.5 * dt
-            dt_rem = min(max(dt_rem, 0.0), dt)
-            for _ in range(6):
-                trial = _step_rk4_ssw(s, dt_rem, omega, env, c_ssw_x, c_ssw_z)
-                err_y = trial[1] - y_target
-                if abs(err_y) < 1e-12:
+            lo, hi = 0.0, dt
+            f_lo = float(s[1] - y_target)
+            f_hi = float(s_next[1] - y_target)
+            if f_lo < 0.0 or f_hi > 0.0:
+                raise RuntimeError(f"Sweeper 終止求根區間無效：f(0)={f_lo:.3e}, f(dt)={f_hi:.3e}")
+            tau = min(max((y_target - s[1]) / s[4] if abs(s[4]) > 1e-12 else 0.5 * dt, lo), hi)
+            trial = s
+            err_y = f_lo
+            for _ in range(50):
+                trial = _step_rk4_ssw(s, tau, omega, env, c_ssw_x, c_ssw_z)
+                err_y = float(trial[1] - y_target)
+                if err_y > 0.0:
+                    lo = tau
+                else:
+                    hi = tau
+                if abs(err_y) < 1e-12 or ((hi - lo) < 1e-14 and abs(err_y) < 1e-10):
                     break
-                vy_mid = trial[4] if abs(trial[4]) > 1e-12 else s[4]
-                dt_rem = min(max(dt_rem - err_y / vy_mid, 0.0), dt)
-            s_end = _step_rk4_ssw(s, dt_rem, omega, env, c_ssw_x, c_ssw_z)
-            t += dt_rem
+                vy_mid = float(trial[4])
+                if abs(vy_mid) > 1e-12:
+                    cand = tau - err_y / vy_mid
+                    tau = cand if (lo < cand < hi) else 0.5 * (lo + hi)
+                else:
+                    tau = 0.5 * (lo + hi)
+            if abs(err_y) >= 1e-10:
+                raise RuntimeError(f"Sweeper 模擬本壘終止求根未收斂：residual={err_y:.3e} m")
+            s_end = trial
+            t += tau
             rows.append(np.concatenate([[t], s_end]))
             s = s_end
+            reached_target = True
             break
         s = s_next
         t += dt
         rows.append(np.concatenate([[t], s]))
+    if not reached_target:
+        raise RuntimeError(f"Sweeper trajectory did not reach target plane y={y_target:.4f} m")
 
     traj = np.asarray(rows, dtype=float)
 
@@ -200,26 +221,15 @@ def simulate_pitch_with_ssw(
     }
 
 
-def _load_eta_and_angle_maps() -> tuple[dict[str, float], dict[str, dict]]:
-    """讀取既有實驗結果中已驗證的 η_opt 與加速度轉軸夾角差 Δφ。"""
+def _load_eta_map() -> dict[str, float]:
+    """讀取 exp1_sweeper_comparison.csv 中之模型等效旋轉縮放參數 η_eff。"""
     eta_map: dict[str, float] = {}
     sw_path = PROCESSED_DIR / "exp1_sweeper_comparison.csv"
     if sw_path.exists():
         sw_df = pd.read_csv(sw_path)
         for _, r in sw_df.iterrows():
             eta_map[str(r["pitcher"])] = float(r["eta_opt"])
-
-    angle_map: dict[str, dict] = {}
-    audit_path = PROCESSED_DIR / "table2_accel_ssw_audit.csv"
-    if audit_path.exists():
-        au_df = pd.read_csv(audit_path)
-        st_rows = au_df[au_df["pitch_type"] == "ST"]
-        for _, r in st_rows.iterrows():
-            angle_map[str(r["pitcher"])] = {
-                "inferred_axis_deg": float(r["inferred_axis_deg"]),
-                "delta_phi_deg": float(r["delta_phi_deg"]),
-            }
-    return eta_map, angle_map
+    return eta_map
 
 
 def _calibrate_ssw_coeffs(
@@ -257,7 +267,7 @@ def calibrate_sweeper_ssw_specs(df: pd.DataFrame, env: Environment | None = None
     if env is None:
         env = Environment(rho=RHO_SUMMER)
 
-    eta_map, angle_map = _load_eta_and_angle_maps()
+    eta_map = _load_eta_map()
     specs: dict[str, dict] = {}
 
     for pitcher in SWEEPER_PITCHERS:
@@ -286,7 +296,6 @@ def calibrate_sweeper_ssw_specs(df: pd.DataFrame, env: Environment | None = None
         sim_no_ssw = simulate_pitch_with_ssw(s0, omega_opt, 0.0, 0.0, env=env, nomag_traj=nomag_traj)
         sim_with_ssw = simulate_pitch_with_ssw(s0, omega_opt, cx, cz, env=env, nomag_traj=nomag_traj)
 
-        au_info = angle_map.get(pitcher, {})
         specs[pitcher] = {
             "pitcher": pitcher,
             "name_zh": PITCHER_NAMES_ZH[pitcher],
@@ -306,8 +315,6 @@ def calibrate_sweeper_ssw_specs(df: pd.DataFrame, env: Environment | None = None
             "real_pfx_z_cm": target_pfx_z_m * 100.0,
             "real_plate_x_cm": float(rep["plate_x_m"] * 100.0),
             "real_plate_z_cm": float(rep["plate_z_m"] * 100.0),
-            "inferred_axis_deg": float(au_info.get("inferred_axis_deg", np.nan)),
-            "delta_phi_deg": float(au_info.get("delta_phi_deg", np.nan)),
             "sim_no_ssw_default": sim_no_ssw,
             "sim_with_ssw_default": sim_with_ssw,
         }
@@ -380,7 +387,6 @@ def build_sweeper_ssw_summary(specs: dict[str, dict]) -> pd.DataFrame:
             "v0_m_s": sp["v0_m_s"],
             "spin_rpm": sp["spin_rpm"],
             "spin_axis_deg": sp["spin_axis_deg"],
-            "delta_phi_deg": sp["delta_phi_deg"],
             "eta_opt": sp["eta_opt"],
             "c_ssw_x": sp["c_ssw_x"],
             "c_ssw_z": sp["c_ssw_z"],
@@ -552,7 +558,7 @@ def plot_sweeper_ssw_static(specs: dict[str, dict], out_path: Path | None = None
         ax.plot(pr_no[:, 0], pr_no[:, 1], color=c, ls="--", lw=2.6, alpha=0.90, zorder=4)
         ax.plot(
             pr_yes[:, 0], pr_yes[:, 1], color=c, ls="-", lw=3.8, zorder=5,
-            label=f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, 轉軸 {sp['spin_axis_deg']:.1f}°, Δφ={sp['delta_phi_deg']:+.1f}°）",
+            label=f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, 轉軸 {sp['spin_axis_deg']:.1f}°）",
         )
 
         nx, nz = float(pr_no[-1, 0]), float(pr_no[-1, 1])
@@ -568,10 +574,10 @@ def plot_sweeper_ssw_static(specs: dict[str, dict], out_path: Path | None = None
         co = callout_Targets[p]
         mid_x, mid_z = 0.5 * (nx + yx), 0.5 * (nz + yz)
         ax.annotate(
-            f"{sp['short_zh']} SSW 淨效應\n升力 Δz = {item['ssw_dz_cm']:+.1f} cm\n橫移 Δx = {item['ssw_dx_cm']:+.1f} cm",
+            f"{sp['short_zh']} 非馬格努斯位移殘差\n垂直 Δz = {item['ssw_dz_cm']:+.1f} cm\n橫移 Δx = {item['ssw_dx_cm']:+.1f} cm",
             xy=(mid_x, mid_z),
             xytext=(co["box_x"], co["box_z"]),
-            ha=co["ha"], va="center", fontsize=9.6, fontweight="bold", color=c,
+            ha=co["ha"], va="center", fontsize=9.2, fontweight="bold", color=c,
             bbox=dict(boxstyle="round,pad=0.34", fc="white", ec=c, lw=1.7, alpha=0.96),
             arrowprops=dict(arrowstyle="->", color=c, lw=1.5, ls="--"),
             zorder=9,
@@ -579,25 +585,25 @@ def plot_sweeper_ssw_static(specs: dict[str, dict], out_path: Path | None = None
 
         summary_blocks.append(
             f"■ {sp['name_zh']} ST（N = {sp['n_pitches']}，η_eff = {sp['eta_opt']*100:.1f}%）\n"
-            f"   • 初速 {sp['v0_m_s']:.1f} m/s ｜ 轉速 {sp['spin_rpm']:.0f} rpm ｜ 夾角差 Δφ = {sp['delta_phi_deg']:+.1f}°\n"
-            f"   • 無 SSW 進壘：({nx:+.1f}, {nz:.1f}) cm\n"
-            f"   • 有 SSW 進壘：({yx:+.1f}, {yz:.1f}) cm\n"
-            f"   ★ SSW 總位移差：{item['ssw_dist_cm']:.1f} cm（垂直拉抬 {item['ssw_dz_cm']:+.1f} cm）"
+            f"   • 初速 {sp['v0_m_s']:.1f} m/s ｜ 轉速 {sp['spin_rpm']:.0f} rpm ｜ 光學轉軸 {sp['spin_axis_deg']:.1f}°\n"
+            f"   • 純馬格努斯進壘：({nx:+.1f}, {nz:.1f}) cm\n"
+            f"   • 現象學校準進壘：({yx:+.1f}, {yz:.1f}) cm\n"
+            f"   ★ PFX 位移殘差總距：{item['ssw_dist_cm']:.1f} cm（垂直殘差 {item['ssw_dz_cm']:+.1f} cm）"
         )
 
     avg_eta = float(np.mean([specs[p]["eta_opt"] for p in SWEEPER_PITCHERS]))
-    ax.plot([], [], color="#333333", ls="-", lw=3.5, label="實線 / 實心：有 SSW（含縫線尾流效應）")
-    ax.plot([], [], color="#333333", ls="--", lw=2.5, label=f"虛線 / 空心：無 SSW（僅馬格努斯，$\\eta_{{\\mathrm{{eff}}}} \\approx {avg_eta:.2f}$）")
+    ax.plot([], [], color="#333333", ls="-", lw=3.5, label="實線 / 實心：現象學校準軌跡（對齊實測 PFX）")
+    ax.plot([], [], color="#333333", ls="--", lw=2.5, label=f"虛線 / 空心：純馬格努斯軌跡（$\\eta_{{\\mathrm{{eff}}}} \\approx {avg_eta:.2f}$）")
     ax.scatter([], [], s=140, marker="*", color="#666666", edgecolor="black", label="遠端放球點 ($y \\approx 16.5$ m)")
 
     ax.legend(
         loc="upper left", bbox_to_anchor=(1.035, 1.00),
-        fontsize=9.5, frameon=True, facecolor="white", edgecolor="#C8D0DC", borderpad=0.65, labelspacing=0.55,
+        fontsize=9.3, frameon=True, facecolor="white", edgecolor="#C8D0DC", borderpad=0.65, labelspacing=0.55,
     )
     ax.text(
         1.035, 0.61,
-        "【重點物理量化對照摘要】\n\n" + "\n\n".join(summary_blocks),
-        transform=ax.transAxes, ha="left", va="top", fontsize=9.5, linespacing=1.42,
+        "【位移殘差對照摘要（樣本內現象學校準）】\n\n" + "\n\n".join(summary_blocks),
+        transform=ax.transAxes, ha="left", va="top", fontsize=9.3, linespacing=1.42,
         bbox=dict(boxstyle="round,pad=0.52", fc="#FFFDF7", ec="#B8C4D4", lw=1.4, alpha=0.98),
     )
 
@@ -625,9 +631,9 @@ def _create_catcher_anim_artists(
         (bg_yes,) = ax.plot([], [], color=c, ls=":", lw=1.1, alpha=0.32, zorder=2)
         (line_no,) = ax.plot([], [], color=c, ls="--", lw=2.4 if compact else 2.5, alpha=0.90, zorder=4)
         lbl_txt = (
-            f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, 轉軸 {sp['spin_axis_deg']:.1f}°, η={sp['eta_opt']*100:.1f}%, Δφ={sp['delta_phi_deg']:+.1f}°）"
+            f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, 轉軸 {sp['spin_axis_deg']:.1f}°, η_eff={sp['eta_opt']*100:.1f}%）"
             if panel_ax is not None
-            else f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, 轉軸 {sp['spin_axis_deg']:.1f}°, Δφ={sp['delta_phi_deg']:+.1f}°）"
+            else f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, 轉軸 {sp['spin_axis_deg']:.1f}°）"
         )
         (line_yes,) = ax.plot([], [], color=c, ls="-", lw=3.5 if compact else 3.6, zorder=5, label=lbl_txt)
         (conn,) = ax.plot([], [], color=c, ls="-", lw=2.4, alpha=0.88, zorder=6)
@@ -653,8 +659,8 @@ def _create_catcher_anim_artists(
             "end_tag": end_tag,
         }
 
-    ax.plot([], [], color="#333333", ls="-", lw=3.2, label="實線 / 實心：有 SSW（含縫線尾流效應）")
-    ax.plot([], [], color="#333333", ls="--", lw=2.3, label="虛線 / 空心：無 SSW（僅馬格努斯，固定實測 η）")
+    ax.plot([], [], color="#333333", ls="-", lw=3.2, label="實線 / 實心：現象學校準軌跡（對齊實測 PFX）")
+    ax.plot([], [], color="#333333", ls="--", lw=2.3, label="虛線 / 空心：純馬格努斯軌跡（固定模型 η_eff）")
 
     if panel_ax is not None:
         panel_ax.set_xlim(0.0, 1.0)

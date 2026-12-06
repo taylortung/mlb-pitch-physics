@@ -283,26 +283,26 @@ def plot_fig4_sweeper_comparison(sw_df: pd.DataFrame, df: pd.DataFrame | None = 
     eta_mean = float(sw_df["eta_opt"].mean())
     ssw_min = float(sw_df["ssw_z_gap_cm"].min())
     ssw_max = float(sw_df["ssw_z_gap_cm"].max())
-    ax1.scatter([], [], s=90, marker="o", facecolors="white", edgecolor="gray", lw=2, label="① 純馬格努斯 ($\\eta=1$)")
-    ax1.scatter([], [], s=90, marker="o", color="gray", alpha=0.5, edgecolor="k", lw=1, label=f"② 修正 Gyro Spin ($\\eta \\approx {eta_mean:.2f}$)")
-    ax1.scatter([], [], s=110, marker="o", color="gray", edgecolor="k", lw=1.5, label="③ 2026 Statcast 實測")
+    ax1.scatter([], [], s=90, marker="o", facecolors="white", edgecolor="gray", lw=2, label="① 純馬格努斯基準 ($\\eta=1$)")
+    ax1.scatter([], [], s=90, marker="o", color="gray", alpha=0.5, edgecolor="k", lw=1, label=f"② 模型等效縮放 ($\\eta_{{\\mathrm{{eff}}}} \\approx {eta_mean:.2f}$)")
+    ax1.scatter([], [], s=110, marker="o", color="gray", edgecolor="k", lw=1.5, label="③ 2026 Statcast 實測 PFX")
 
-    ax1.text(47.0, -17.0, "① 扣除螺旋自轉\n(Gyro Spin)", fontsize=8.5, ha="center", color="#444444",
+    ax1.text(47.0, -17.0, "① 模型等效縮放\n(縮減有效旋轉)", fontsize=8.5, ha="center", color="#444444",
              bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="lightgray", alpha=0.9))
-    ax1.text(27.0, -3.5, f"② 非馬格努斯升力\n(SSW +{ssw_min:.1f}~{ssw_max:.1f} cm)", fontsize=8.5, ha="center", color="#B22222",
+    ax1.text(27.0, -3.5, f"② PFX 垂直位移殘差\n(實測 - 模型 +{ssw_min:.1f}~{ssw_max:.1f} cm)", fontsize=8.2, ha="center", color="#B22222",
              bbox=dict(boxstyle="round,pad=0.25", fc="#FFF5F5", ec="#E0A0A0", alpha=0.9))
 
     ax1.axhline(0, color="gray", lw=0.9, ls=":")
     ax1.set_xlim(18, 60)
     ax1.set_ylim(-38, 22)
     ax1.set_xlabel("水平位移 pfx_x (cm)")
-    ax1.set_ylabel("誘導垂直位移 pfx_z (cm)")
-    ax1.set_title("(a) Sweeper 二階段物理拆解路徑")
+    ax1.set_ylabel("垂直位移 pfx_z (cm)")
+    ax1.set_title("(a) Sweeper 模型反事實 PFX 與實測 PFX 路徑對比")
     ax1.grid(alpha=0.25)
-    ax1.legend(loc="lower left", fontsize=7.8, frameon=True)
+    ax1.legend(loc="lower left", fontsize=7.6, frameon=True)
 
     # 右圖 (b)：大谷 vs. 鄧愷威核心位移指標並排長條圖
-    metrics = ["實測水平\npfx_x", "實測垂直\npfx_z", "馬格努斯垂直\n(η_opt 預測)", "SSW 垂直\n升力落差"]
+    metrics = ["實測水平\npfx_x", "實測垂直\npfx_z", "模型反事實垂直\n(η_eff 模擬)", "PFX 垂直\n位移殘差"]
     o_row = sw_df[sw_df["pitcher"] == "ohtani"].iloc[0]
     t_row = sw_df[sw_df["pitcher"] == "teng"].iloc[0]
     o_vals = [o_row["real_pfx_x_cm"], o_row["real_pfx_z_cm"], o_row["sim_pfx_z_opt_cm"], o_row["ssw_z_gap_cm"]]
@@ -335,80 +335,8 @@ def plot_fig4_sweeper_comparison(sw_df: pd.DataFrame, df: pd.DataFrame | None = 
     plt.close(fig)
 
 
-def plot_fig5_spin_efficiency(eta_df: pd.DataFrame):
-    """圖 5：各球種最佳等效旋轉效率 η 與 RMSE 改善對比。"""
-    setup_matplotlib()
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.0))
-
-    short_names = {
-        "yamamoto": "山本",
-        "ohtani": "大谷",
-        "teng": "鄧愷威",
-        "misiorowski": "Misior.",
-    }
-    labels = [f"{short_names[r['pitcher']]}\n{r['pitch_type']}" for _, r in eta_df.iterrows()]
-    x = np.arange(len(labels))
-    colors = [PITCH_COLORS.get(r["pitch_type"], "#555555") for _, r in eta_df.iterrows()]
-
-    eta_pct = eta_df["eta_opt"].to_numpy(dtype=float) * 100.0
-    has_eta_ci = {"eta_ci_lo", "eta_ci_hi"}.issubset(eta_df.columns)
-    if has_eta_ci:
-        eta_yerr = np.vstack([
-            np.maximum(eta_pct - eta_df["eta_ci_lo"].to_numpy(dtype=float) * 100.0, 0.0),
-            np.maximum(eta_df["eta_ci_hi"].to_numpy(dtype=float) * 100.0 - eta_pct, 0.0),
-        ])
-    else:
-        eta_yerr = None
-
-    bars1 = ax1.bar(
-        x, eta_pct, color=colors, alpha=0.88,
-        yerr=eta_yerr, capsize=3.5, error_kw=dict(ecolor="#222222", lw=1.1),
-    )
-    for idx_b, b in enumerate(bars1):
-        h = b.get_height()
-        top_y = h + (float(eta_yerr[1, idx_b]) if eta_yerr is not None else 0.0)
-        ax1.text(b.get_x() + b.get_width() / 2, top_y + 1.6, f"{h:.0f}%", ha="center", va="bottom", fontsize=8, fontweight="bold")
-    ax1.set_xticks(x)
-    ax1.set_xticklabels(labels, fontsize=8.5)
-    ax1.set_ylim(0, 108)
-    ax1.set_ylabel("模型等效旋轉效率 $\\eta_{\\mathrm{eff}}$ (%)")
-    ax1.set_title("(a) 等效旋轉效率 $\\eta_{\\mathrm{eff}}$（含場次 Cluster Bootstrap CI）")
-    ax1.grid(axis="y", alpha=0.3)
-
-    w = 0.38
-    ax2.bar(x - w / 2, eta_df["rmse_eta1_cm"], width=w, color="#888888", label="基準模型 ($\\eta = 1$)")
-    rmse_opt = eta_df["rmse_opt_cm"].to_numpy(dtype=float)
-    has_rmse_ci = {"rmse_opt_ci_lo_cm", "rmse_opt_ci_hi_cm"}.issubset(eta_df.columns)
-    if has_rmse_ci:
-        rmse_yerr = np.vstack([
-            np.maximum(rmse_opt - eta_df["rmse_opt_ci_lo_cm"].to_numpy(dtype=float), 0.0),
-            np.maximum(eta_df["rmse_opt_ci_hi_cm"].to_numpy(dtype=float) - rmse_opt, 0.0),
-        ])
-    else:
-        rmse_yerr = None
-    bars2 = ax2.bar(
-        x + w / 2, rmse_opt, width=w, color="#B22222", label="最佳化 $\\eta_{\\mathrm{eff}}$ 後 (95% CI)",
-        yerr=rmse_yerr, capsize=3.0, error_kw=dict(ecolor="#222222", lw=1.0),
-    )
-    for idx_b, b in enumerate(bars2):
-        h = b.get_height()
-        top_y = h + (float(rmse_yerr[1, idx_b]) if rmse_yerr is not None else 0.0)
-        ax2.text(b.get_x() + b.get_width() / 2, top_y + 0.7, f"{h:.1f}", ha="center", va="bottom", fontsize=7.5, color="#B22222", fontweight="bold")
-    ax2.set_xticks(x)
-    ax2.set_xticklabels(labels, fontsize=8.5)
-    ax2.set_ylim(0, 48)
-    ax2.set_ylabel("進壘點 RMSE (cm)")
-    ax2.set_title("(b) 導入 $\\eta_{\\mathrm{eff}}$ 前後誤差比較 (殘差反映 SSW)")
-    ax2.grid(axis="y", alpha=0.3)
-    ax2.legend()
-
-    fig.tight_layout()
-    fig.savefig(FIG_DIR / "fig5_spin_efficiency.png", dpi=300)
-    plt.close(fig)
-
-
-def plot_fig6_environment(env_df: pd.DataFrame, coors_real_df: pd.DataFrame | None = None):
-    """圖 6：高海拔空氣密度（含真實 COL 數據對照）與強風 (10 m/s) 對進壘點之偏移影響。"""
+def plot_fig6_environment(env_df: pd.DataFrame):
+    """圖 6：基準模型（η=1）純物理環境敏感度模擬（代表性高海拔低密度與 10 m/s 強風）。"""
     setup_matplotlib()
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.2))
 
@@ -416,7 +344,7 @@ def plot_fig6_environment(env_df: pd.DataFrame, coors_real_df: pd.DataFrame | No
     x = np.arange(len(pitches))
     w = 0.34
 
-    # 左圖 (a)：Coors Field (1.010) 相較夏季海平面 (1.170) 的水平與垂直偏移
+    # 左圖 (a)：代表性高海拔低密度情境 (1.010) 相較夏季基準 (1.170) 的水平與垂直偏移
     coors = env_df[env_df["scenario"] == "Coors Field (1.010)"].set_index("pitch_label").loc[pitches]
     b_dx = ax1.bar(x - w / 2, coors["delta_x_cm"], width=w, color="#FF7F0E", alpha=0.9, label="模擬水平偏移 $\\Delta x$ (+x 朝一壘)")
     b_dz = ax1.bar(x + w / 2, coors["delta_z_cm"], width=w, color="#1F77B4", alpha=0.9, label="模擬垂直偏移 $\\Delta z$ (+z 朝上)")
@@ -429,49 +357,16 @@ def plot_fig6_environment(env_df: pd.DataFrame, coors_real_df: pd.DataFrame | No
             ax1.text(bar.get_x() + bar.get_width() / 2, h + off, f"{h:+.1f}",
                      ha="center", va=va, fontsize=8.5, fontweight="bold")
 
-    # 疊加 2026 Coors Field 真實 Statcast 對照 (Misiorowski FF, 1場 N=62，含 95% CI)
-    if coors_real_df is not None and not coors_real_df.empty:
-        m_ff = coors_real_df[(coors_real_df["pitcher"] == "misiorowski") & (coors_real_df["pitch_type"] == "FF")]
-        if not m_ff.empty:
-            row = m_ff.iloc[0]
-            rx, rz = float(row["delta_x_cm"]), float(row["delta_z_cm"])
-            n_games = int(row.get("n_col_games", 1))
-            z_sc = float(row.get("game_level_z_score", np.nan))
-            z_note = f", 場次 $z={z_sc:.2f}\\sigma$" if np.isfinite(z_sc) else ""
-            lbl_real = f"2026 COL 實測 ({n_games}場 N={int(row['N_col'])}{z_note})"
-
-            has_ci = {"delta_x_ci_lo_cm", "delta_x_ci_hi_cm", "delta_z_ci_lo_cm", "delta_z_ci_hi_cm"}.issubset(row.index)
-            if has_ci:
-                yerr_real = np.array([
-                    [max(rx - float(row["delta_x_ci_lo_cm"]), 0.0), max(rz - float(row["delta_z_ci_lo_cm"]), 0.0)],
-                    [max(float(row["delta_x_ci_hi_cm"]) - rx, 0.0), max(float(row["delta_z_ci_hi_cm"]) - rz, 0.0)],
-                ])
-                ax1.errorbar(
-                    [x[-1] - w / 2, x[-1] + w / 2], [rx, rz], yerr=yerr_real,
-                    fmt="D", ms=7.5, mfc="#FFD700", mec="black", mew=1.3,
-                    ecolor="#8B5A00", elinewidth=1.4, capsize=4.0, zorder=6, label=lbl_real,
-                )
-                rx_top = rx + float(yerr_real[1, 0])
-                rz_bot = rz - float(yerr_real[0, 1])
-            else:
-                ax1.scatter(
-                    [x[-1] - w / 2, x[-1] + w / 2], [rx, rz],
-                    s=85, marker="D", color="#FFD700", edgecolor="black", lw=1.3, zorder=6, label=lbl_real,
-                )
-                rx_top, rz_bot = rx, rz
-            ax1.text(x[-1] - w / 2, rx_top + 0.45, f"實測\n{rx:+.1f}", ha="center", va="bottom",
-                     fontsize=7.6, color="#8B5A00", fontweight="bold")
-            ax1.text(x[-1] + w / 2, rz_bot - 0.45, f"實測\n{rz:+.1f}", ha="center", va="top",
-                     fontsize=7.6, color="#8B5A00", fontweight="bold")
-
     ax1.axhline(0, color="black", lw=0.9)
     ax1.set_xticks(x)
     ax1.set_xticklabels(pitches, fontsize=9)
-    ax1.set_ylim(-13.2, 11.8)
-    ax1.set_ylabel("相較非高海拔主場之偏移 (cm)")
-    ax1.set_title("(a) 高海拔 Coors Field ($\\rho=1.01$ vs. $1.17$, 套用 $\\eta_{\\mathrm{eff}}$) 與實測對照")
+    y_lo = min(-8.0, float(min(coors["delta_x_cm"].min(), coors["delta_z_cm"].min())) - 2.6)
+    y_hi = max(10.0, float(max(coors["delta_x_cm"].max(), coors["delta_z_cm"].max())) + 3.8)
+    ax1.set_ylim(y_lo, y_hi)
+    ax1.set_ylabel("相較夏季基準之模擬進壘偏移 (cm)")
+    ax1.set_title("(a) 代表性高海拔低密度情境 ($\\rho=1.01$ vs. $1.17$ kg/m$^3$, 基準 $\\eta=1$)")
     ax1.grid(axis="y", alpha=0.3)
-    ax1.legend(loc="upper left", fontsize=7.5)
+    ax1.legend(loc="upper left", fontsize=8.0)
 
     # 右圖 (b)：10 m/s 順風、逆風、側風對進壘點之總偏移距離
     wind_scs = [
@@ -480,9 +375,11 @@ def plot_fig6_environment(env_df: pd.DataFrame, coors_real_df: pd.DataFrame | No
         ("側風(+x) 10 m/s", "#9467BD", "側風 10 m/s"),
     ]
     w3 = 0.26
+    max_tot = 0.0
     for i, (sc_key, color, lbl) in enumerate(wind_scs):
         sub = env_df[env_df["scenario"] == sc_key].set_index("pitch_label").loc[pitches]
         tot = np.hypot(sub["delta_x_cm"], sub["delta_z_cm"])
+        max_tot = max(max_tot, float(tot.max()))
         bars = ax2.bar(x + (i - 1) * w3, tot, width=w3, color=color, alpha=0.88, label=lbl)
         for bar in bars:
             h = bar.get_height()
@@ -491,9 +388,9 @@ def plot_fig6_environment(env_df: pd.DataFrame, coors_real_df: pd.DataFrame | No
 
     ax2.set_xticks(x)
     ax2.set_xticklabels(pitches, fontsize=9)
-    ax2.set_ylim(0, 47)
+    ax2.set_ylim(0, max(47.0, max_tot * 1.22))
     ax2.set_ylabel("總進壘點偏移距離 (cm)")
-    ax2.set_title("(b) 10 m/s 強風對各球種之總偏移比較")
+    ax2.set_title("(b) 10 m/s 強風對各球種之總偏移比較 (基準 $\\eta=1$)")
     ax2.grid(axis="y", alpha=0.3)
     ax2.legend(loc="upper right", fontsize=8.5)
 
@@ -503,64 +400,66 @@ def plot_fig6_environment(env_df: pd.DataFrame, coors_real_df: pd.DataFrame | No
 
 
 def plot_fig7_tunneling(tun_cu: dict, tun_fs: dict):
-    """圖 7：山本由伸共軌效應（FF vs CU 側面、FF vs FS 側面與打者視角三聯圖）。"""
+    """圖 7：山本由伸「自然共放球」共軌效應三聯圖（FF vs CU、FF vs FS 側面與正面投影，無最佳化）。"""
     setup_matplotlib()
     fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(16.8, 5.2))
 
-    # (a) 側面視角 (y vs z)：FF vs CU（理想共軌）
+    # (a) 側面視角 (y vs z)：FF vs CU（自然共放球）
     t_ff = tun_cu["traj_a"]
-    t_cu = tun_cu["traj_b"]
-    ax1.plot(t_ff[:, 2], t_ff[:, 3] * 100, color=PITCH_COLORS["FF"], lw=2.4, label="四縫線 FF (後旋撐高)")
-    ax1.plot(t_cu[:, 2], t_cu[:, 3] * 100, color=PITCH_COLORS["CU"], lw=2.4, label="曲球 CU (前旋急墜)")
+    t_cu_nat = tun_cu["traj_b"]
+    ax1.plot(t_ff[:, 2], t_ff[:, 3] * 100, color=PITCH_COLORS["FF"], lw=2.4, label="四縫線 FF (後旋)")
+    ax1.plot(t_cu_nat[:, 2], t_cu_nat[:, 3] * 100, color=PITCH_COLORS["CU"], lw=2.4, label="曲球 CU (自然共放球)")
     ax1.axvline(Y_DECISION, color="gray", ls="--", lw=1.2, label=f"決策面 y={Y_DECISION:.2f} m")
 
     ax1.scatter([t_ff[0, 2]], [t_ff[0, 3] * 100], color="black", marker="*", s=120, zorder=5)
-    ax1.text(t_ff[0, 2] - 0.3, t_ff[0, 3] * 100 - 11, "相同放球點", fontsize=8.2, fontweight="bold")
-    dec_z_cu = tun_cu["dec_pos_a_m"][1] * 100
-    ax1.scatter([Y_DECISION], [dec_z_cu], color="black", s=45, zorder=5)
-    ax1.annotate(
-        f"理想共軌交會\n(< 0.01 cm)",
-        xy=(Y_DECISION, dec_z_cu),
-        xytext=(Y_DECISION + 1.4, dec_z_cu - 24),
-        fontsize=8.2,
-        arrowprops=dict(arrowstyle="->", color="#444444", lw=1.1),
+    ax1.text(t_ff[0, 2] - 0.3, t_ff[0, 3] * 100 - 11, "共用放球點", fontsize=8.2, fontweight="bold")
+    dec_z_ff = tun_cu["dec_pos_a_m"][1] * 100
+    dec_z_cu_nat = tun_cu["dec_pos_b_m"][1] * 100
+    ax1.scatter([Y_DECISION, Y_DECISION], [dec_z_ff, dec_z_cu_nat], color=[PITCH_COLORS["FF"], PITCH_COLORS["CU"]], s=40, edgecolor="k", lw=0.8, zorder=5)
+    rem_cu_nat = tun_cu["remaining_time_b_ms"]
+    ax1.text(
+        0.5 * (t_ff[0, 2] + Y_DECISION), min(dec_z_ff, dec_z_cu_nat) - 24.0,
+        f"自然分離倍率 {tun_cu['separation_ratio']:.2f}×\n(決策面 {tun_cu['dist_decision_cm']:.1f} → 本壘 {tun_cu['dist_plate_cm']:.1f} cm；CU 剩 {rem_cu_nat:.1f} ms)",
+        fontsize=7.5, ha="center",
+        bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="lightgray", alpha=0.92),
     )
 
     z_ff_end = t_ff[-1, 3] * 100
-    z_cu_end = t_cu[-1, 3] * 100
+    z_cu_end = t_cu_nat[-1, 3] * 100
     ax1.annotate("", xy=(Y_PLATE, z_ff_end), xytext=(Y_PLATE, z_cu_end),
-                 arrowprops=dict(arrowstyle="<->", color="#B22222", lw=1.8))
+                 arrowprops=dict(arrowstyle="<->", color="#1F77B4", lw=1.8))
     ax1.text(
         Y_PLATE + 0.55, (z_ff_end + z_cu_end) / 2,
-        f"本壘垂直差 {abs(z_ff_end - z_cu_end):.1f} cm\n(本壘總距 {tun_cu['dist_plate_cm']:.1f} cm)",
-        fontsize=8.2, color="#B22222", fontweight="bold", ha="right", va="center",
-        bbox=dict(boxstyle="round,pad=0.25", fc="#FFF5F5", ec="#E0A0A0", alpha=0.9),
+        f"自然本壘垂直差 {abs(z_ff_end - z_cu_end):.1f} cm\n(空間總距 {tun_cu['dist_plate_cm']:.1f} cm)",
+        fontsize=8.1, color="#1F77B4", fontweight="bold", ha="right", va="center",
+        bbox=dict(boxstyle="round,pad=0.25", fc="#F2F7FC", ec="#99BBE0", alpha=0.92),
     )
 
     ax1.invert_xaxis()
     ax1.set_xlabel("距本壘距離 y (m，左為投手 $\\rightarrow$ 右為本壘)")
     ax1.set_ylabel("垂直高度 z (cm，離地高度)")
-    ax1.set_title("(a) 側面視角：山本 FF vs. CU（理想共軌）")
+    ax1.set_title("(a) 側面視角：山本 FF vs. CU（自然共放球）")
     ax1.grid(alpha=0.3)
     ax1.legend(loc="lower left", fontsize=8.0)
 
-    # (b) 側面視角 (y vs z)：FF vs FS（自然共放球，圖線與標註框完全同口徑）
+    # (b) 側面視角 (y vs z)：FF vs FS（自然共放球）
     t_ff2 = tun_fs["traj_a"]
-    t_fs_nat = tun_fs.get("traj_b_untuned", tun_fs["traj_b"])
+    t_fs_nat = tun_fs["traj_b"]
     ax2.plot(t_ff2[:, 2], t_ff2[:, 3] * 100, color=PITCH_COLORS["FF"], lw=2.4, label="四縫線 FF")
     ax2.plot(t_fs_nat[:, 2], t_fs_nat[:, 3] * 100, color=PITCH_COLORS["FS"], lw=2.4, label="指叉球 FS (自然共放球)")
     ax2.axvline(Y_DECISION, color="gray", ls="--", lw=1.2, label=f"決策面 y={Y_DECISION:.2f} m")
 
     ax2.scatter([t_ff2[0, 2]], [t_ff2[0, 3] * 100], color="black", marker="*", s=120, zorder=5)
-    dec_z_fs = tun_fs["dec_pos_a_m"][1] * 100
-    ax2.scatter([Y_DECISION], [dec_z_fs], color="black", s=45, zorder=5)
+    dec_z_fs_a = tun_fs["dec_pos_a_m"][1] * 100
+    dec_z_fs_b = tun_fs["dec_pos_b_m"][1] * 100
+    ax2.scatter([Y_DECISION, Y_DECISION], [dec_z_fs_a, dec_z_fs_b], color=[PITCH_COLORS["FF"], PITCH_COLORS["FS"]], s=40, edgecolor="k", lw=0.8, zorder=5)
     y_mid_pre = 0.5 * (t_ff2[0, 2] + Y_DECISION)
-    z_mid_pre = 0.5 * (t_ff2[0, 3] * 100 + dec_z_fs)
-    rem_fs_nat = tun_fs.get("untuned_remaining_time_b_ms", tun_fs["remaining_time_b_ms"])
+    z_mid_pre = 0.5 * (t_ff2[0, 3] * 100 + dec_z_fs_a)
+    rem_fs_nat = tun_fs["remaining_time_b_ms"]
     ax2.text(
         y_mid_pre, z_mid_pre - 22.0,
-        f"自然共放球分離倍率 {tun_fs['separation_ratio']:.2f}×\n(決策面 {tun_fs['untuned_dist_decision_cm']:.1f} cm → 本壘 {tun_fs['untuned_dist_plate_cm']:.1f} cm；FS 剩 {rem_fs_nat:.1f} ms)",
-        fontsize=7.6, ha="center",
+        f"自然分離倍率 {tun_fs['separation_ratio']:.2f}×\n(決策面 {tun_fs['dist_decision_cm']:.1f} → 本壘 {tun_fs['dist_plate_cm']:.1f} cm；FS 剩 {rem_fs_nat:.1f} ms)",
+        fontsize=7.5, ha="center",
         bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="lightgray", alpha=0.92),
     )
 
@@ -570,12 +469,15 @@ def plot_fig7_tunneling(tun_cu: dict, tun_fs: dict):
                  arrowprops=dict(arrowstyle="<->", color="#2CA02C", lw=1.8))
     ax2.text(
         Y_PLATE + 0.55, z_fs_end - 8.5,
-        f"自然本壘垂直差 {abs(z_ff2_end - z_fs_end):.1f} cm\n(空間總距 {tun_fs['untuned_dist_plate_cm']:.1f} cm)",
+        f"自然本壘垂直差 {abs(z_ff2_end - z_fs_end):.1f} cm\n(空間總距 {tun_fs['dist_plate_cm']:.1f} cm)",
         fontsize=8.1, color="#2CA02C", fontweight="bold", ha="right", va="top",
         bbox=dict(boxstyle="round,pad=0.25", fc="#F3FAF3", ec="#98D098", alpha=0.92),
     )
 
-    ax2.set_ylim(ax1.get_ylim())
+    y_lo = min(ax1.get_ylim()[0], ax2.get_ylim()[0])
+    y_hi = max(ax1.get_ylim()[1], ax2.get_ylim()[1])
+    ax1.set_ylim(y_lo, y_hi)
+    ax2.set_ylim(y_lo, y_hi)
     ax2.invert_xaxis()
     ax2.set_xlabel("距本壘距離 y (m，左為投手 $\\rightarrow$ 右為本壘)")
     ax2.set_ylabel("垂直高度 z (cm，離地高度)")
@@ -583,23 +485,24 @@ def plot_fig7_tunneling(tun_cu: dict, tun_fs: dict):
     ax2.grid(alpha=0.3)
     ax2.legend(loc="lower left", fontsize=8.0)
 
-    # (c) 打者視角 (x vs z)：放球點 -> 決策點 -> 本壘板投影軌跡
+    # (c) 打者視角 (x vs z)：自然共放球投影軌跡（放球點 -> 決策面 -> 本壘中央）
     ax3.plot([-21.6, 21.6, 21.6, -21.6, -21.6], [46, 46, 107, 107, 46], "k--", lw=1.0, alpha=0.55, label="好球帶參考框")
-    for tr, color, lbl in [
-        (t_ff, PITCH_COLORS["FF"], "FF 四縫線"),
-        (tun_fs["traj_b"], PITCH_COLORS["FS"], "FS 指叉球 (理想共軌)"),
-        (t_cu, PITCH_COLORS["CU"], "CU 曲球 (理想共軌)"),
+    for tr, dec_pt, color, lbl in [
+        (t_ff, tun_cu["dec_pos_a_m"], PITCH_COLORS["FF"], "FF 四縫線"),
+        (t_fs_nat, tun_fs["dec_pos_b_m"], PITCH_COLORS["FS"], "FS 指叉球 (自然共放球)"),
+        (t_cu_nat, tun_cu["dec_pos_b_m"], PITCH_COLORS["CU"], "CU 曲球 (自然共放球)"),
     ]:
         ax3.plot(tr[:, 1] * 100, tr[:, 3] * 100, color=color, lw=2.2, label=lbl)
+        ax3.scatter([dec_pt[0] * 100], [dec_pt[1] * 100], marker="D", s=42, facecolors="white", edgecolor=color, lw=1.5, zorder=5)
         ax3.scatter([tr[-1, 1] * 100], [tr[-1, 3] * 100], color=color, s=55, edgecolor="k", lw=0.9, zorder=5)
 
     ax3.scatter([t_ff[0, 1] * 100], [t_ff[0, 3] * 100], color="black", marker="*", s=120, zorder=6, label="共用放球點")
-    ax3.scatter([tun_cu["dec_pos_a_m"][0] * 100], [tun_cu["dec_pos_a_m"][1] * 100], color="black", s=50, zorder=6, label="共同決策點")
+    ax3.scatter([], [], marker="D", s=42, facecolors="white", edgecolor="#444444", lw=1.3, label="決策面位置 (y=7.25 m)")
     ax3.set_xlabel("水平位置 x (cm，捕手視角 +x 朝一壘)")
     ax3.set_ylabel("垂直高度 z (cm，離地高度)")
-    ax3.set_title("(c) 打者視角軌跡投影 (x vs. z)")
+    ax3.set_title("(c) 打者視角自然共放球投影 (x vs. z)")
     ax3.grid(alpha=0.3)
-    ax3.legend(loc="lower left", fontsize=7.8)
+    ax3.legend(loc="lower left", fontsize=7.5)
 
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig7_yamamoto_tunneling.png", dpi=300)
@@ -609,45 +512,45 @@ def plot_fig7_tunneling(tun_cu: dict, tun_fs: dict):
 def plot_fig8_empirical_cd(
     cd_valid_df: pd.DataFrame, cd_summary_df: pd.DataFrame, cd_stats: dict
 ):
-    """圖 8：由 2026 Statcast 實測減速度反推阻力係數 C_d 與轉速比 S 之關係。"""
+    """圖 8：於 y = 50 ft 同點反推局部有效阻力係數代理值 Cd_est_50ft 與 S_total_50ft 關係。"""
     setup_matplotlib()
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.6, 5.2), gridspec_kw={"width_ratios": [1.15, 1.0]})
 
-    # 左圖 (a)：實測反推 C_d vs 總無因次旋轉參數 S = R * omega / v
+    # 左圖 (a)：y = 50 ft 同點反推 Cd_est_50ft vs S_total_50ft
     for pt, grp in cd_valid_df.groupby("pitch_type"):
         c = PITCH_COLORS.get(str(pt), "#777777")
         ax1.scatter(
-            grp["S_total"], grp["Cd_est"],
+            grp["S_total_50ft"], grp["Cd_est_50ft"],
             s=8, alpha=0.18, color=c, edgecolors="none", label=f"{pt} (N={len(grp)})",
         )
 
-    s_line = np.linspace(float(cd_valid_df["S_total"].quantile(0.01)), float(cd_valid_df["S_total"].quantile(0.99)), 100)
+    s_line = np.linspace(float(cd_valid_df["S_total_50ft"].quantile(0.01)), float(cd_valid_df["S_total_50ft"].quantile(0.99)), 100)
     cd_fit = cd_stats["slope_cd_S"] * s_line + cd_stats["intercept_cd_S"]
     ax1.plot(s_line, cd_fit, color="#111111", lw=2.2, label=f"線性趨勢 ($r={cd_stats['r_cd_S']:+.2f}$)")
     ax1.axhline(0.346, color="#B22222", ls="--", lw=1.4, label="模型基準常數 $C_d = 0.346$")
-    ax1.axhline(cd_stats["cd_median"], color="#1F77B4", ls=":", lw=1.5, label=f"實測中位數 $C_d = {cd_stats['cd_median']:.3f}$")
+    ax1.axhline(cd_stats["cd_median"], color="#1F77B4", ls=":", lw=1.5, label=f"局部中位數 $C_{{d,50\\mathrm{{ft}}}} = {cd_stats['cd_median']:.3f}$")
 
     n_raw_cd = int(cd_stats.get("n_raw", cd_stats["n_valid"]))
     ax1.text(
         0.03, 0.96,
         (
-            f"有效樣本 N = {cd_stats['n_valid']:,} / {n_raw_cd:,}（非 COL）\n"
+            f"有效樣本 N = {cd_stats['n_valid']:,} / {n_raw_cd:,}（非 COL, y=50 ft 同點）\n"
             f"中位數 = {cd_stats['cd_median']:.3f}（IQR {cd_stats['cd_q25']:.3f}–{cd_stats['cd_q75']:.3f}）\n"
-            f"與 $S_{{\\mathrm{{total}}}}$ 相關 $r = {cd_stats['r_cd_S']:+.3f}$\n"
-            f"與球速 $|\\vec{{v}}_{{\\mathrm{{mid}}}}|$ 相關 $r = {cd_stats['r_cd_speed']:+.3f}$"
+            f"與 $S_{{\\mathrm{{total}},50\\mathrm{{ft}}}}$ 相關 $r = {cd_stats['r_cd_S']:+.3f}$；與 $|\\vec{{v}}_{{50}}|$ 相關 $r = {cd_stats['r_cd_speed']:+.3f}$\n"
+            f"註：零風近似、固定 $\\rho=1.17$ kg/m$^3$ 之局部有效代理值"
         ),
-        transform=ax1.transAxes, fontsize=8.0, va="top",
+        transform=ax1.transAxes, fontsize=7.6, va="top",
         bbox=dict(boxstyle="round,pad=0.32", fc="#F7F9FC", ec="#B0C4DE", alpha=0.94),
     )
-    ax1.set_ylim(0.22, 0.46)
-    ax1.set_xlabel("總無因次旋轉參數 $S_{\\mathrm{total}} = r\\omega_{\\mathrm{total}} / |\\vec{v}_{\\mathrm{mid}}|$")
-    ax1.set_ylabel("實測反推阻力係數 $C_{d,\\mathrm{est}}$")
-    ax1.set_title("(a) 實測阻力係數 $C_d$ 隨總旋轉參數 $S_{\\mathrm{total}}$ 變化趨勢")
+    ax1.set_ylim(0.20, 0.46)
+    ax1.set_xlabel("y=50 ft 總無因次旋轉參數 $S_{\\mathrm{total},50\\mathrm{ft}} = r\\omega_{\\mathrm{total}} / |\\vec{v}_{50}|$")
+    ax1.set_ylabel("局部有效阻力係數代理值 $C_{d,\\mathrm{est},50\\mathrm{ft}}$")
+    ax1.set_title("(a) y=50 ft 局部有效阻力係數 $C_{d,\\mathrm{est},50\\mathrm{ft}}$ 與 $S_{\\mathrm{total},50\\mathrm{ft}}$ 關係")
     ax1.grid(alpha=0.28)
-    ax1.legend(loc="lower right", fontsize=7.4, ncol=2, frameon=True)
+    ax1.legend(loc="lower right", fontsize=7.2, ncol=2, frameon=True)
 
-    # 右圖 (b)：10 個主力球種反推 C_d 中位數與 IQR
+    # 右圖 (b)：12 個主力球種反推 Cd_50ft 中位數與 IQR
     short_names = {
         "yamamoto": "山本",
         "ohtani": "大谷",
@@ -665,15 +568,15 @@ def plot_fig8_empirical_cd(
         hit = cd_summary_df[(cd_summary_df["pitcher"] == p) & (cd_summary_df["pitch_type"] == pt)]
         if not hit.empty:
             sub_rows.append(hit.iloc[0])
-    sub_df = pd.DataFrame(sub_rows).sort_values("Cd_median", ascending=True).reset_index(drop=True)
+    sub_df = pd.DataFrame(sub_rows).sort_values("Cd_50ft_median", ascending=True).reset_index(drop=True)
 
     y_pos = np.arange(len(sub_df))
     labels = [f"{short_names[r['pitcher']]} {r['pitch_type']}" for _, r in sub_df.iterrows()]
     colors = [PITCH_COLORS.get(str(r["pitch_type"]), "#555555") for _, r in sub_df.iterrows()]
-    meds = sub_df["Cd_median"].to_numpy(dtype=float)
+    meds = sub_df["Cd_50ft_median"].to_numpy(dtype=float)
     xerr = np.vstack([
-        np.maximum(meds - sub_df["Cd_q25"].to_numpy(dtype=float), 0.0),
-        np.maximum(sub_df["Cd_q75"].to_numpy(dtype=float) - meds, 0.0),
+        np.maximum(meds - sub_df["Cd_50ft_q25"].to_numpy(dtype=float), 0.0),
+        np.maximum(sub_df["Cd_50ft_q75"].to_numpy(dtype=float) - meds, 0.0),
     ])
 
     ax2.axvline(0.346, color="#B22222", ls="--", lw=1.4, label="模型常數 $C_d = 0.346$")
@@ -688,9 +591,11 @@ def plot_fig8_empirical_cd(
 
     ax2.set_yticks(y_pos)
     ax2.set_yticklabels(labels, fontsize=8.5)
-    ax2.set_xlim(0.26, 0.415)
-    ax2.set_xlabel("實測反推阻力係數 $C_d$（點：中位數，誤差棒：IQR）")
-    ax2.set_title("(b) 主力球種實測 $C_d$ 分布對比（高轉速曲球 > 滑球/卡特）")
+    x_min = min(0.24, float((meds - xerr[0]).min()) - 0.02)
+    x_max = max(0.415, float((meds + xerr[1]).max()) + 0.03)
+    ax2.set_xlim(x_min, x_max)
+    ax2.set_xlabel("y=50 ft 局部有效代理值 $C_{d,\\mathrm{est},50\\mathrm{ft}}$（點：中位數，誤差棒：IQR）")
+    ax2.set_title("(b) 主力球種 y=50 ft 局部 $C_d$ 代理值分布對比")
     ax2.grid(axis="x", alpha=0.28)
     ax2.legend(loc="lower right", fontsize=8.0, frameon=True)
 

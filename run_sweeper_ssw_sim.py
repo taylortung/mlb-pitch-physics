@@ -46,8 +46,6 @@ def _build_demo_sweeper_specs() -> dict[str, dict]:
             "eta_opt": 0.3038,
             "real_pfx_x_cm": 38.10,
             "real_pfx_z_cm": 9.14,
-            "inferred_axis_deg": 97.1,
-            "delta_phi_deg": 30.62,
         },
         {
             "pitcher": "teng",
@@ -60,8 +58,6 @@ def _build_demo_sweeper_specs() -> dict[str, dict]:
             "eta_opt": 0.2977,
             "real_pfx_x_cm": 38.40,
             "real_pfx_z_cm": 2.44,
-            "inferred_axis_deg": 86.9,
-            "delta_phi_deg": 29.39,
         },
     ]
 

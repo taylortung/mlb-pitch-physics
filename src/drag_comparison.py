@@ -164,17 +164,8 @@ def build_summary_row(label: str, pitcher: str, pitch_type: str, sim: dict) -> d
 
 
 def load_eta_map(csv_path: Path | None = None) -> dict[tuple[str, str], float]:
-    """讀取實驗 1 反推之等效旋轉效率 η_eff 對照表 {(pitcher, pitch_type): eta}。"""
-    path = PROCESSED_DIR / "exp1_spin_efficiency.csv" if csv_path is None else Path(csv_path)
-    if not path.exists():
-        return {}
-    eta_df = pd.read_csv(path)
-    if not {"pitcher", "pitch_type", "eta_opt"}.issubset(eta_df.columns):
-        return {}
-    return {
-        (str(r["pitcher"]), str(r["pitch_type"])): float(r["eta_opt"])
-        for _, r in eta_df.iterrows()
-    }
+    """預設回傳空字典（互動模擬器開啟旋轉時統一採用基準模型 η = 1.0）。"""
+    return {}
 
 
 def build_all_pitcher_specs(
