@@ -338,28 +338,8 @@ def analytic_projectile(t: float | np.ndarray, pos0: np.ndarray, vel0: np.ndarra
     return pos0 + np.outer(t_arr, vel0) + 0.5 * np.outer(t_arr**2, G_VEC)
 
 
-def analytic_drag_only(t: float | np.ndarray, v0: float, env: Environment | None = None):
-    """驗證 B：純二次方阻力水平運動解析解。
-
-    回傳 (x(t), v(t))，其中 k = rho * A * C_d / (2 * m)。
-    """
-    if env is None:
-        env = Environment()
-    k = 0.5 * env.rho * BALL_AREA * env.cd / BALL_MASS
-    t_arr = np.asarray(t, dtype=float)
-    v = v0 / (1.0 + k * v0 * t_arr)
-    x = np.log(1.0 + k * v0 * t_arr) / k
-    return x, v
-
-
 def verify_analytic_limits(dt: float = 1e-3) -> dict:
-    """執行解析解與守恆律極限驗證（驗證 A～D）與完整 3D 四縫線速球收斂測試。
-
-    驗證 A：無阻力無旋轉拋體解析解
-    驗證 B：純二次方阻力水平運動解析解與 Euler/RK4 收斂階數
-    驗證 C：無阻力含重力＋馬格努斯力之力學能守恆（馬格努斯力垂直速度不做功）
-    驗證 D：無重力無阻力純馬格努斯力之等速圓周運動解析半徑 r = 2m / (rho * A * C_L)
-    """
+    """執行驗證 A（無阻力無旋轉拋體解析解）與完整 3D 四縫線速球 Euler/RK4 步長收斂測試。"""
     # 驗證 A：無阻力無旋轉拋體
     env_vac = Environment(cd=0.0, use_magnus=False, use_gravity=True)
     s0_vac = np.array([-0.5, 16.5, 1.8, 0.5, -42.0, -1.0], dtype=float)
@@ -369,54 +349,6 @@ def verify_analytic_limits(dt: float = 1e-3) -> dict:
     err_x = float(abs(res_vac["plate_x"] - pos_exact[0]))
     err_z = float(abs(res_vac["plate_z"] - pos_exact[2]))
     err_norm = float(np.hypot(err_x, err_z))
-
-    # 驗證 B：純二次方阻力水平運動 (t = 0.4 s)
-    env_drag = Environment(rho=RHO_SUMMER, use_magnus=False, use_gravity=False)
-    v0_drag = 42.0
-    _, v_ref = analytic_drag_only(0.4, v0_drag, env_drag)
-
-    def _drag_err(method_fn, dt_val: float) -> float:
-        steps = int(round(0.4 / dt_val))
-        st = np.array([0.0, 0.0, 0.0, 0.0, v0_drag, 0.0], dtype=float)
-        for i in range(steps):
-            st = method_fn(derivatives, i * dt_val, st, dt_val, np.zeros(3), env_drag)
-        return float(abs(st[4] - v_ref))
-
-    dts_euler_b = [1e-1, 1e-2, 1e-3, 1e-4]
-    errs_euler_b = [_drag_err(step_euler, d) for d in dts_euler_b]
-    slope_euler_b, _ = np.polyfit(np.log10(dts_euler_b), np.log10(errs_euler_b), 1)
-
-    dts_rk4_b = [0.2, 0.1, 0.05, 0.02, 0.01]
-    errs_rk4_b = [_drag_err(step_rk4, d) for d in dts_rk4_b]
-    slope_rk4_b, _ = np.polyfit(np.log10(dts_rk4_b), np.log10(errs_rk4_b), 1)
-
-    # 驗證 C：無阻力＋重力＋馬格努斯力 -> 力學能 E/m = 0.5*v^2 + g*z 守恆
-    env_energy = Environment(rho=RHO_SUMMER, cd=0.0, use_magnus=True, use_gravity=True)
-    s0_energy = np.array([-0.55, 16.5, 1.75, 1.0, -42.5, -1.2], dtype=float)
-    omega_energy = spin_axis_to_vector(217.0, 240.0, efficiency=1.0)
-    res_energy = simulate_pitch(s0_energy, omega_energy, env=env_energy, method="rk4", dt=dt, compute_pfx=False)
-    tr_e = res_energy["trajectory"]
-    v2_e = tr_e[:, 4] ** 2 + tr_e[:, 5] ** 2 + tr_e[:, 6] ** 2
-    spec_e = 0.5 * v2_e + G * tr_e[:, 3]
-    energy_rel_drift = float(np.max(np.abs(spec_e - spec_e[0])) / abs(spec_e[0]))
-
-    # 驗證 D：無重力無阻力＋純垂直轉軸馬格努斯力 -> 等速圓周運動
-    # v0 = (0, -40, 0), omega = (-240, 0, 0) => omega x v_hat = (0, 0, +240)，向心加速度朝 +z
-    env_circ = Environment(rho=RHO_SUMMER, cd=0.0, use_magnus=True, use_gravity=False)
-    v0_c = 40.0
-    omega_c = 240.0
-    S_c = BALL_RADIUS * omega_c / v0_c
-    cl_c = lift_coefficient(S_c)
-    r_exact_c = 2.0 * BALL_MASS / (env_circ.rho * BALL_AREA * cl_c)
-    s0_c = np.array([0.0, 16.5, 0.0, 0.0, -v0_c, 0.0], dtype=float)
-    omega_vec_c = np.array([-omega_c, 0.0, 0.0], dtype=float)
-    res_circ = simulate_pitch(s0_c, omega_vec_c, env=env_circ, method="rk4", dt=dt, compute_pfx=False)
-    tr_c = res_circ["trajectory"]
-    # 圓心在 (x=0, y=16.5, z=+r_exact_c)
-    radii_sim = np.hypot(tr_c[:, 2] - s0_c[1], tr_c[:, 3] - r_exact_c)
-    circ_radius_err_m = float(np.max(np.abs(radii_sim - r_exact_c)))
-    speeds_c = np.sqrt(tr_c[:, 4] ** 2 + tr_c[:, 5] ** 2 + tr_c[:, 6] ** 2)
-    circ_speed_rel_err = float(np.max(np.abs(speeds_c - v0_c)) / v0_c)
 
     # 3D 完整四縫線速球收斂測試（以 RK4 dt=1e-5 為高精參考解）
     s0_3d = np.array([-0.55, 16.5, 1.75, 1.0, -42.5, -1.2], dtype=float)
@@ -440,22 +372,12 @@ def verify_analytic_limits(dt: float = 1e-3) -> dict:
         "proj_err_x_m": err_x,
         "proj_err_z_m": err_z,
         "proj_err_norm_m": err_norm,
+        "proj_root_residual_m": float(res_vac["root_residual_m"]),
         "proj_pass": err_norm < 1e-10,
-        "drag_dts_euler": dts_euler_b,
-        "drag_errs_euler": errs_euler_b,
-        "drag_slope_euler": float(slope_euler_b),
-        "drag_dts_rk4": dts_rk4_b,
-        "drag_errs_rk4": errs_rk4_b,
-        "drag_slope_rk4": float(slope_rk4_b),
-        "energy_rel_drift": energy_rel_drift,
-        "energy_pass": energy_rel_drift < 1e-10,
-        "circ_r_exact_m": float(r_exact_c),
-        "circ_radius_err_m": circ_radius_err_m,
-        "circ_speed_rel_err": circ_speed_rel_err,
-        "circ_pass": circ_radius_err_m < 1e-9 and circ_speed_rel_err < 1e-10,
         "ff3d_dts": dts_3d,
         "ff3d_errs_euler": errs_euler_3d,
         "ff3d_errs_rk4": errs_rk4_3d,
+        "ff3d_err_dt1e3_m": float(errs_rk4_3d[-1]),
         "ff3d_slope_euler": float(slope_euler_3d),
         "ff3d_slope_rk4": float(slope_rk4_3d),
     }

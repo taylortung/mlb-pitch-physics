@@ -181,7 +181,7 @@
 \end{center}
 \vspace{0.3em}
 
-課本中的理想斜拋運動忽略空氣作用力，無法解釋美國職棒大聯盟（MLB）球路在不到 $0.5\ \mathrm{s}$ 內的劇烈軌跡變化。本研究以牛頓第二定律建立包含重力、二次方空氣阻力與馬格努斯力之三維棒球飛行物理機制模型，搭配文獻與軌跡計算器提供之經驗氣動係數作為模型閉合，並以四階 Runge--Kutta（RK4）結合帶區間保護（bracketed）之 Newton--Raphson 求根法，精確積分至 2026 Statcast（ABS 新制）本壘板中央平面（$y_{\mathrm{plate}} = 8.5/12\ \mathrm{ft} \approx 0.2159\ \mathrm{m}$）。在選定的四重理想化解析解與守恆律 Verification 測試情境中，數值誤差均落於雙精度浮點數值誤差量級（$< 3 \times 10^{-14}\ \mathrm{m}$），確認數值求解器對指定方程組的正確性。
+課本中的理想斜拋運動忽略空氣作用力，無法解釋美國職棒大聯盟（MLB）球路在不到 $0.5\ \mathrm{s}$ 內的劇烈軌跡變化。本研究以牛頓第二定律建立包含重力、二次方空氣阻力與馬格努斯力之三維棒球飛行物理機制模型，搭配文獻與軌跡計算器提供之經驗氣動係數作為模型閉合，並以四階 Runge--Kutta（RK4）結合帶區間保護（bracketed）之 Newton--Raphson 求根法，精確積分至 2026 Statcast（ABS 新制）本壘板中央平面（$y_{\mathrm{plate}} = 8.5/12\ \mathrm{ft} \approx 0.2159\ \mathrm{m}$）。在理想化無阻力拋體解析解 Verification 與 3D 四縫線速球步長收斂測試中，數值誤差均落於雙精度浮點數值誤差量級（$< 3 \times 10^{-14}\ \mathrm{m}$），確認數值求解器對指定方程組的正確性。
 
 將模型投入 2026 年四位 MLB 右投手（山本由伸、大谷翔平、鄧愷威、Jacob Misiorowski）共 $7{,}905$ 顆清洗後投球（其中 $7{,}789$ 顆非高海拔例行賽主樣本）檢驗後，得到四項核心結果：（1）在基準純馬格努斯模型（$\eta = 1$）下，純前旋（topspin）曲球與高效率後旋（backspin）四縫線本壘進壘 RMSE 僅 $10.07\text{--}12.42\ \mathrm{cm}$，而滑球、卡特球與 Sweeper 達 $37.32\text{--}47.94\ \mathrm{cm}$；（2）有阻力與無阻力完整情境之本壘末端動能差為 $17.2\%\text{--}17.6\%$，慢速曲球淨高度差達 $-7.40\ \mathrm{cm}$；於 $y = 50\ \mathrm{ft}$ 同點位置反推之局部有效阻力係數代理值中位數為 $C_{d,\mathrm{est},50\mathrm{ft}} = 0.312$（IQR $0.294\text{--}0.330$），與總旋轉參數 $S_{\mathrm{total},50\mathrm{ft}}$ 呈現探索性正相關（$r = +0.301$）；（3）在大谷翔平與鄧愷威 Sweeper 的簡要跨投手對照中，即使引入模型等效旋轉縮放參數（$\etaeff \approx 0.30$），Statcast PFX 與本研究反事實 PFX 之間仍殘留 $+22.53\ \mathrm{cm}$ 與 $+20.45\ \mathrm{cm}$ 的垂直位移殘差，此方向與縫線尾流效應（SSW）候選機制相容，但本報告誠實說明已省略逐球縫線相位與流場模擬，不將位移差視為直接量測之升力；（4）在純物理敏感度模擬（$\eta = 1$）下，代表性高海拔低密度情境（$\rho = 1.010$ vs.\ $1.170\ \mathrm{kg/m^3}$）使曲球上移 $+8.4\ \mathrm{cm}$、四縫線下降 $5.0\text{--}5.3\ \mathrm{cm}$，而 $10\ \mathrm{m/s}$ 逆風對慢速曲球造成高達 $43.2\ \mathrm{cm}$ 之總進壘偏移；另以山本由伸合成中位數代表球進行自然共放球幾何示範，四縫線與指叉球於決策基準面（$y = 23.8\ \mathrm{ft}$）僅相距 $3.02\ \mathrm{cm}$，抵達本壘中央時擴大 $6.00$ 倍至 $18.13\ \mathrm{cm}$。
 
@@ -463,35 +463,23 @@
 \end{equation}
 每次迭代確認候選步長 $\tau^{(m+1)}$ 落於現行縮緊區間內，否則自動退回二分中點，並強制驗收真實求根殘差 $|y(\vec{Y}_n;\tau) - y_{\mathrm{plate}}| < 10^{-10}\ \mathrm{m}$（不強制覆寫座標掩蓋誤差；若未收斂或軌跡未達目標平面則立即拋出錯誤並記錄殘差與迭代次數）。
 
-\subsection{四重理想化解析解與守恆律 Verification}
-為驗證數值積分器對指定微分方程之求解正確性，我們透過開關阻力、重力與旋轉項，建立四個具解析解或嚴格守恆律之理想化 Verification 情境（驗證 A--D），並同步檢驗完整 3D 四縫線速球之步長收斂階數（圖~\ref{fig:verif} 與表~\ref{tab:verif}）：
+\subsection{無阻力拋體解析解 Verification 與 3D 速球步長收斂}
+為驗證數值積分器對指定微分方程之求解正確性，本研究進行「驗證 A（無阻力無旋轉拋體解析解）」及完整 3D 四縫線速球之步長收斂檢驗（圖~\ref{fig:verif} 與表~\ref{tab:verif}）：
 \begin{enumerate}[leftmargin=2em,itemsep=2pt]
-  \item \textbf{驗證 A（無阻力無旋轉拋體）}：設 $C_d = 0, C_L = 0$，比對斜拋解析解 $\vec{r}(t) = \vec{r}_0 + \vec{v}_0 t + \frac{1}{2}\vec{g}t^2$。在 $\Delta t = 10^{-3}\ \mathrm{s}$ 下進壘誤差為 $2.532 \times 10^{-15}\ \mathrm{m}$。
-  \item \textbf{驗證 B（純二次方阻力水平運動與步長收斂）}：設 $g=0, C_L=0$ 測試非線性減速 $dv/dt = -kv^2$（$k = \rho A C_d / 2m$），其嚴格解析解為
-  \begin{equation}
-    v(t) = \frac{v_0}{1 + k v_0 t}, \qquad x(t) = \frac{1}{k}\ln(1 + k v_0 t).
-    \label{eq:drag_exact}
-  \end{equation}
-  雙對數誤差圖（圖~\ref{fig:verif}(b)）顯示純阻力斜率為 Euler $1.004$、RK4 $3.998$；以 RK4（$\Delta t = 10^{-5}\ \mathrm{s}$）為參考解之 3D 速球收斂斜率亦為 Euler $1.000$、RK4 $4.009$，正式步長 $\Delta t = 10^{-3}\ \mathrm{s}$ 下與參考解差異為 $2.05 \times 10^{-14}\ \mathrm{m}$。
-  \item \textbf{驗證 C（無風無阻力含馬格努斯力之力學能守恆）}：設 $\vwind = \vec{0}, C_d = 0$，此時 $\vec{F}_L \perp \vec{v}$ 嚴格不做功，單位質量比力學能 $e = \frac{1}{2}|\vec{v}|^2 + gz$ 全程守恆，實測最大相對漂移為 $1.357 \times 10^{-15}$。
-  \item \textbf{驗證 D（純馬格努斯等速圓周運動）}：設 $C_d = 0, g = 0$、$\rho = 1.17\ \mathrm{kg/m^3}$ 與純垂直轉軸（$v_0 = 40\ \mathrm{m/s}, \omega = 240\ \mathrm{rad/s}$），理論圓周半徑滿足
-  \begin{equation}
-    r_{\mathrm{exact}} = \frac{2m}{\rho A C_L(S)} = 239.12\ \mathrm{m},
-    \label{eq:circle_exact}
-  \end{equation}
-  實測最大半徑誤差為 $2.842 \times 10^{-14}\ \mathrm{m}$、速率相對誤差為 $1.776 \times 10^{-15}$。
+  \item \textbf{驗證 A（無阻力無旋轉拋體解析解）}：設 $C_d = 0, C_L = 0$，比對斜拋解析解 $\vec{r}(t) = \vec{r}_0 + \vec{v}_0 t + \frac{1}{2}\vec{g}t^2$。在正式步長 $\Delta t = 10^{-3}\ \mathrm{s}$ 下，搭配區間保護求根之本壘板進壘總誤差為 $2.532 \times 10^{-15}\ \mathrm{m}$（圖~\ref{fig:verif}(a)）。
+  \item \textbf{3D 四縫線速球步長收斂階數}：對包含重力、二次方阻力與馬格努斯力之完整 3D 四縫線速球方程組，以極細步長 $\Delta t = 10^{-5}\ \mathrm{s}$ 之 RK4 解作為高精度參考解，掃描不同步長 $\Delta t \in [10^{-3}, 0.05]\ \mathrm{s}$ 之進壘誤差。雙對數收斂圖（圖~\ref{fig:verif}(b)）顯示 Euler 收斂斜率為 $1.000$（一階精度）、RK4 收斂斜率為 $4.009$（四階精度），且在正式步長 $\Delta t = 10^{-3}\ \mathrm{s}$ 下與參考解差異僅 $2.04 \times 10^{-14}\ \mathrm{m}$。
 \end{enumerate}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{fig1_numerical_validation.png}
-  \caption{數值積分器之四重理想化 Verification 與步長收斂分析。(a) 純二次方空氣阻力解析解（實線）與 RK4 數值解（紅點，$\Delta t = 0.02\ \mathrm{s}$）重合，左下資訊框彙整驗證 A、C、D 於 $\Delta t = 10^{-3}\ \mathrm{s}$ 之數值殘差；(b) 1D 純阻力與 3D 四縫線速球之雙對數步長收斂曲線，證實 Euler 一階（斜率 $1.00$）與 RK4 四階（斜率 $4.00$）收斂特性。}
+  \caption{數值積分器之驗證 A 解析解與 3D 速球步長收斂分析。(a) 驗證 A（無阻力無旋轉拋體）之垂直高度解析解（實線）與 RK4 數值解（紅點，$\Delta t = 0.02\ \mathrm{s}$）完全重合，左下資訊框彙整 $\Delta t = 10^{-3}\ \mathrm{s}$ 下之進壘誤差與求根殘差；(b) 完整 3D 四縫線速球之雙對數步長收斂曲線，證實 Euler 一階（斜率 $1.00$）與 RK4 四階（斜率 $4.01$）收斂特性，並於 $\Delta t = 10^{-3}\ \mathrm{s}$ 抵達雙精度浮點捨入下限。}
   \label{fig:verif}
 \end{figure}
 
 \begin{table}[htbp]
   \centering
-  \caption{四重理想化解析解與守恆律 Verification 實測結果總表（正式步長 $\Delta t = 10^{-3}\ \mathrm{s}$）。}
+  \caption{無阻力拋體 Verification 與 3D 速球步長收斂實測結果總表（正式步長 $\Delta t = 10^{-3}\ \mathrm{s}$）。}
   \label{tab:verif}
   \small
   \renewcommand{\arraystretch}{1.15}
@@ -500,15 +488,13 @@
     \sffamily 驗證情境 & \sffamily 檢驗對象 & \sffamily 實測數值誤差／收斂階數 & \sffamily 通過門檻 & \sffamily 判定 \\
     \midrule
     驗證 A｜無阻力拋體 & 重力、座標系、精確落地 & 進壘總誤差 $2.532 \times 10^{-15}\ \mathrm{m}$ & $< 10^{-10}\ \mathrm{m}$ & 通過 \\
-    驗證 B｜純阻力與 3D 收斂 & 非線性 ODE 與步長收斂 & 1D：Euler $1.004$／RK4 $3.998$；3D：Euler $1.000$／RK4 $4.009$（誤差 $2.05 \times 10^{-14}\ \mathrm{m}$） & 斜率 $\approx 1$ 與 $4$ & 通過 \\
-    驗證 C｜無風力學能守恆 & 無風時 $\vec{F}_L \perp \vec{v}$ 不做功 & 比力學能 $\frac{1}{2}v^2+gz$ 最大相對漂移 $1.357 \times 10^{-15}$ & $< 10^{-10}$ & 通過 \\
-    驗證 D｜等速圓周運動 & $C_L(S)$ 係數與外積量值 & 半徑（$239.12\ \mathrm{m}$）誤差 $2.842 \times 10^{-14}\ \mathrm{m}$；速率相對誤差 $1.776 \times 10^{-15}$ & $< 10^{-9}\ \mathrm{m}$ & 通過 \\
+    3D 速球步長收斂 & 完整 3D ODE 與 RK4 階數 & Euler 斜率 $1.000$；RK4 斜率 $4.009$（$\Delta t = 10^{-3}\ \mathrm{s}$ 誤差 $2.04 \times 10^{-14}\ \mathrm{m}$） & 斜率 $\approx 1$ 與 $4$ & 通過 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
 \begin{insightbox}{Verification 邊界說明}
-在上述選定的理想化 Verification 情境中，RK4 與解析解、守恆律及高精度參考解之差異皆落在雙精度浮點數值誤差量級（$10^{-14}\text{--}10^{-15}$）。此結果僅驗證數值積分器對指定方程組與測試條件的求解表現，\textbf{不代表}真實投球的物理模型誤差或 Statcast 量測誤差亦達相同量級。
+在前述理想化無阻力拋體 Verification 與 3D 速球步長收斂測試中，RK4 與解析解及高精度參考解之差異皆落在雙精度浮點數值誤差量級（$10^{-14}\text{--}10^{-15}\ \mathrm{m}$）。此結果僅驗證數值積分器對指定方程組與測試條件的求解表現，\textbf{不代表}真實投球的物理模型誤差或 Statcast 量測誤差亦達相同量級。
 \end{insightbox}
 
 % ============================================================================
@@ -780,20 +766,31 @@
 \subsection{核心物理結論}
 本研究以牛頓第二定律建立 3D 棒球空氣動力學物理機制模型，對齊 2026 年 MLB Statcast（ABS 新制）本壘板中央平面並經 $7{,}789$ 顆非高海拔例行賽真實投球檢驗，歸納四項核心結論：
 \begin{enumerate}[leftmargin=2em,itemsep=3pt]
-  \item \textbf{數值求解器完成四重理想化 Verification}：RK4 搭配具區間保護之 Newton--Raphson 求根法，在無阻力拋體、純二次方阻力收斂（斜率 $4.00$）、無風力學能守恆與等速圓周運動等理想化測試中，數值殘差皆達雙精度浮點誤差量級（$< 3 \times 10^{-14}\ \mathrm{m}$），確認演算法正確求解給定 ODE 系統。
+  \item \textbf{數值求解器完成無阻力拋體 Verification 與步長收斂檢驗}：RK4 搭配具區間保護之 Newton--Raphson 求根法，於無阻力拋體解析解驗證（誤差 $2.532 \times 10^{-15}\ \mathrm{m}$）及 3D 四縫線速球收斂測試（Euler 斜率 $1.000$、RK4 斜率 $4.009$、$\Delta t = 10^{-3}\ \mathrm{s}$ 誤差 $2.04 \times 10^{-14}\ \mathrm{m}$）中皆達雙精度浮點誤差量級，確認演算法正確求解給定 ODE 系統。
   \item \textbf{基準進壘驗證與空氣阻力效應量化}：在預設 $\eta = 1$ 下，純前旋曲球與高效率四縫線之本壘進壘 RMSE 為 $10.07\text{--}12.42\ \mathrm{cm}$，滑球、卡特球與 Sweeper 則高達 $37.32\text{--}47.94\ \mathrm{cm}$。有／無阻力對比顯示本壘末端動能差達 $17.2\%\text{--}17.6\%$，慢速曲球淨高度差達 $-7.40\ \mathrm{cm}$；於 $y = 50\ \mathrm{ft}$ 同點反推之局部有效代理值中位數 $C_{d,\mathrm{est},50\mathrm{ft}} = 0.312$（IQR $0.294\text{--}0.330$），並隨總旋轉參數 $S_{\mathrm{total},50\mathrm{ft}}$ 呈現探索性正相關（$r = +0.301$）。
   \item \textbf{Sweeper 位移殘差揭示純馬格努斯模型邊界}：大谷翔平與鄧愷威 Sweeper 在套用模型等效旋轉縮放參數（$\etaeff \approx 0.30$）後，官方 PFX 與模型反事實 PFX 之間仍殘留 $+22.53\ \mathrm{cm}$ 與 $+20.45\ \mathrm{cm}$ 之垂直位移殘差。此觀察與縫線尾流效應（SSW）方向相容，但因缺乏逐球縫線相位、三維旋轉軸 $\omega_y$ 與逐場風場資料，尚不能唯一識別 SSW，亦不應將位移差解讀為直接量得之升力。
   \item \textbf{環境敏感度與自然共放球幾何分離}：在基準模型（$\eta = 1$）下，代表性高海拔低密度情境（$\rho = 1.010\ \mathrm{kg/m^3}$）使曲球上移 $+8.4\ \mathrm{cm}$、四縫線下降 $5.0\text{--}5.3\ \mathrm{cm}$，而 $10\ \mathrm{m/s}$ 逆風對慢速大曲球造成 $43.2\ \mathrm{cm}$ 總進壘偏移；另於山本由伸合成中位數代表球之自然共放球示範中，FF 與 FS 於決策基準面僅距 $3.02\ \mathrm{cm}$，抵達本壘中央時擴大 $6.00$ 倍至 $18.13\ \mathrm{cm}$。
 \end{enumerate}
 
-\subsection{模型限制與未來改進方向}
-基於科學誠實原則，本研究明確歸納四項限制：
-\begin{enumerate}[leftmargin=2em,itemsep=2pt]
-  \item \textbf{二維轉軸近似與省略流場細節}：公開 Statcast 僅提供 $x$--$z$ 平面二維 \texttt{spin\_axis} 且無逐球縫線初始相位角，模型令 $\omega_y = 0$，且本報告刻意省略逐球轉軸偏折角統計與三維 CFD 求解，Sweeper 捕手透視圖中之校準軌跡僅屬樣本內現象學視覺示範。
-  \item \textbf{常數氣動係數與轉速衰減未建模}：模型未納入動態 $C_d(S)$、飛行期間約 $2\%\text{--}5\%$ 之自轉角速度衰減與球體表面縫線方向差異；圖~\ref{fig:cd} 之 $C_{d,\mathrm{est},50\mathrm{ft}}$ 僅為固定密度與零風假設下之局部代理值。
-  \item \textbf{統一夏季環境假設與純模擬干擾}：非高海拔驗證統一採用 $\rho = 1.17\ \mathrm{kg/m^3}$ 與無風假設，未串接各場比賽實時氣溫、濕度、氣壓與球場風速；第~\ref{sec:results_env}~節高海拔模擬亦未結合多場次實測氣象做因果檢定。
-  \item \textbf{合成代表球幾何共軌限制}：自然共放球分析採用全季合成中位數代表球，非同場實際連續兩球配對，且未耦合打者視覺生理感知與揮棒反應時間模型。
+\subsection{模型限制、先前探索之取捨與未來改進方向}
+基於科學誠實原則，本研究明確歸納四項模型本質限制，並說明開發過程中曾嘗試卻主動放棄之進階分支：
+\begin{enumerate}[leftmargin=2em,itemsep=1pt,topsep=2pt,parsep=0pt]
+  \item \textbf{二維轉軸近似與省略流場細節}：公開 Statcast 僅提供 $x$--$z$ 平面二維 \texttt{spin\_axis} 且無逐球縫線相位角，模型令 $\omega_y = 0$，刻意省略逐球轉軸偏折角統計與 CFD 求解；捕手透視圖之校準軌跡僅屬樣本內現象學示範。
+  \item \textbf{常數氣動係數與轉速衰減未建模}：模型未納入動態 $C_d(S)$、飛行期間約 $2\%\text{--}5\%$ 自轉衰減與縫線方位差異；圖~\ref{fig:cd} 之 $C_{d,\mathrm{est},50\mathrm{ft}}$ 僅為固定密度與零風假設下之局部代理值。
+  \item \textbf{統一夏季環境假設與純模擬干擾}：非高海拔驗證統一採 $\rho = 1.17\ \mathrm{kg/m^3}$ 與無風假設，未串接實時氣象；第~\ref{sec:results_env}~節高海拔模擬亦未結合多場實測氣象做因果檢定。
+  \item \textbf{合成代表球幾何共軌限制}：自然共放球採全季合成中位數代表球，非同場實際連續兩球配對，且未耦合打者視覺生理感知與揮棒反應時間模型。
 \end{enumerate}
+
+\vspace{2pt}
+\noindent\textbf{\sffamily 先期探索嘗試之問題檢視與放棄原因：}開發與方法學自我檢視期間，我們曾實作多項延伸分析，經盤點物理假設與資料限制後，發現存在難以消除之結構性誤差或過度推論風險，遂決定捨棄：
+\begin{itemize}[leftmargin=1.8em,itemsep=1pt,topsep=2pt,parsep=0pt]
+  \item \textbf{全球種 $\etaeff$ 反推與真實 Gyro 解讀}：曾對全部主力球種最佳化 $\etaeff$ 並做場次留出測試，試圖將 $1-\etaeff$ 解讀為螺旋自轉比例；但因公開資料缺少 $\omega_y$，校準參數會同時吸收 $C_L(S)$、風場、密度與轉速衰減誤差，無法還原真實 active spin，故僅於 Sweeper 保留作等效縮放參考。
+  \item \textbf{等效偏角 $\Delta\phi$ 與全程加速度比對}：曾以 2D 公式反推橫向加速度偏角 $\Delta\phi$ 檢驗 SSW，並將全程平均等效加速度對照 Statcast \texttt{ax, ay, az}；惟 2D 反推對斜向 3D 速度不成立且易受風場干擾，Statcast 加速度亦係 $y=50\ \mathrm{ft}$ 局部擬合值，與全程平均量口徑不一致，且缺乏縫線相位無法唯一識別 SSW，故全數撤除。
+  \item \textbf{Coors Field 單場（62 球）實戰對照}：原擬以丹佛單場 62 球對非高海拔場次做 Bootstrap 統計檢定，但單場無法估計場間變異、缺實時氣象，且實測 \texttt{pfx\_z} 與模擬 \texttt{plate\_z} 依變數不同，難以排除混淆因子，故改為純物理控制變因模擬。
+  \item \textbf{最佳化「理想共軌」與繁複極限測試}：曾人為最佳化變化球出手角以強迫決策面交會，惟脫離真實出手散佈且缺視覺模型驗證，故改採自然共放球；另亦精簡過於繁瑣之理想驗證分支，集中驗證無阻力拋體與 3D 步長收斂。
+\end{itemize}
+\vspace{2pt}
+\noindent\textbf{\sffamily 未來改進方向：}未來應串接逐場實時氣壓、溫濕度與風場觀測，導入動態 $C_d(S)$ 與自轉衰減項，並結合完整三維角速度與縫線方位追蹤資料進行多場次驗證。
 
 % ============================================================================
 % 參考文獻

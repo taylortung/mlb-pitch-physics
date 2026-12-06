@@ -31,17 +31,14 @@ def main():
         df = pd.read_csv(si_path)
     print(f"已載入 {len(df)} 筆 2026 Statcast SI 制資料。")
 
-    # 1. 數值方法四重理想化 Verification（報告圖 2、表 4）
+    # 1. 數值方法驗證 A 與 3D 速球收斂測試（報告圖 2、表 4）
     lim = verify_analytic_limits()
-    print("\n=== 數值極限、守恆律與收斂驗證 ===")
+    print("\n=== 數值解析解驗證與 3D 速球步長收斂 ===")
     print(f"驗證 A（無阻力拋體誤差）  : {lim['proj_err_norm_m']:.3e} m (pass={lim['proj_pass']})")
-    print(f"驗證 B（純阻力）斜率     : Euler={lim['drag_slope_euler']:.2f}, RK4={lim['drag_slope_rk4']:.2f}")
-    print(f"驗證 C（力學能守恆漂移）  : {lim['energy_rel_drift']:.3e} (pass={lim['energy_pass']})")
     print(
-        f"驗證 D（圓周運動 r={lim['circ_r_exact_m']:.2f} m）: "
-        f"半徑誤差={lim['circ_radius_err_m']:.3e} m, 速率相對誤差={lim['circ_speed_rel_err']:.3e} (pass={lim['circ_pass']})"
+        f"3D 完整四縫線速球斜率    : Euler={lim['ff3d_slope_euler']:.3f}, RK4={lim['ff3d_slope_rk4']:.3f} "
+        f"(dt=1e-3 s 誤差={lim['ff3d_err_dt1e3_m']:.2e} m)"
     )
-    print(f"3D 完整四縫線速球斜率    : Euler={lim['ff3d_slope_euler']:.2f}, RK4={lim['ff3d_slope_rk4']:.2f}")
     plot_fig1_numerical_validation()
     print("已輸出：figures/fig1_numerical_validation.png")
 

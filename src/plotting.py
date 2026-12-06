@@ -14,12 +14,9 @@ from src.physics_core import (
     Y_DECISION,
     Y_PLATE,
     Environment,
-    analytic_drag_only,
-    derivatives,
+    analytic_projectile,
     simulate_pitch,
     spin_axis_to_vector,
-    step_euler,
-    step_rk4,
     verify_analytic_limits,
 )
 
@@ -56,88 +53,69 @@ def setup_matplotlib():
 
 
 def plot_fig1_numerical_validation():
-    """圖 1：雙重解析解極限驗證與 Euler vs. RK4 步長收斂對數圖（含 3D 速球）。"""
+    """圖 1：驗證 A（無阻力無旋轉拋體解析解）與 3D 速球 Euler vs. RK4 步長收斂對數圖。"""
     setup_matplotlib()
     FIG_DIR.mkdir(parents=True, exist_ok=True)
-    env = Environment(rho=RHO_SUMMER, use_magnus=False, use_gravity=False)
-    v0 = 42.0
     lim = verify_analytic_limits()
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.2, 4.8))
 
-    # 左圖：速度衰減解析解 vs RK4
-    t_dense = np.linspace(0, 0.5, 200)
-    _, v_exact = analytic_drag_only(t_dense, v0, env)
-    dt_vis = 0.02
-    s = np.array([0.0, 0.0, 0.0, 0.0, v0, 0.0])
-    ts_rk4, vs_rk4 = [0.0], [v0]
-    for step in range(int(0.5 / dt_vis)):
-        s = step_rk4(derivatives, step * dt_vis, s, dt_vis, np.zeros(3), env)
-        ts_rk4.append((step + 1) * dt_vis)
-        vs_rk4.append(s[4])
+    # 左圖：驗證 A 無阻力無旋轉拋體解析解 vs RK4
+    env_vac = Environment(cd=0.0, use_magnus=False, use_gravity=True)
+    s0_vac = np.array([-0.5, 16.5, 1.8, 0.5, -42.0, -1.0], dtype=float)
+    t_exact = (Y_PLATE - s0_vac[1]) / s0_vac[4]
+    t_dense = np.linspace(0.0, t_exact, 200)
+    pos_exact = analytic_projectile(t_dense, s0_vac[:3], s0_vac[3:])
 
-    ax1.plot(t_dense, v_exact, "k-", lw=2, label="解析解 $v(t)=v_0/(1+kv_0 t)$")
-    ax1.plot(ts_rk4, vs_rk4, "o", color="#B22222", ms=4, label="RK4 數值解 ($\\Delta t=0.02$ s)")
+    res_vis = simulate_pitch(s0_vac, np.zeros(3), env=env_vac, method="rk4", dt=0.02, compute_pfx=False)
+    traj_vis = res_vis["trajectory"]
+
+    ax1.plot(t_dense, pos_exact[:, 2], "k-", lw=2.1, label="解析解 $z(t)=z_0+v_{z0}t-\\frac{1}{2}gt^2$")
+    ax1.plot(traj_vis[:, 0], traj_vis[:, 3], "o", color="#B22222", ms=4.5, label="RK4 數值解 ($\\Delta t=0.02$ s)")
     ax1.text(
         0.03, 0.05,
         (
-            f"解析與守恆律極限驗證 ($\\Delta t=10^{{-3}}$ s)：\n"
-            f"• 驗證 A（無阻力拋體）：進壘誤差 = {lim['proj_err_norm_m']:.2e} m\n"
-            f"• 驗證 C（力學能守恆）：相對漂移 = {lim['energy_rel_drift']:.2e}\n"
-            f"• 驗證 D（圓周運動 $r={lim['circ_r_exact_m']:.1f}$ m）：半徑誤差 = {lim['circ_radius_err_m']:.2e} m"
+            f"驗證 A（無阻力無旋轉拋體，$\\Delta t=10^{{-3}}$ s）：\n"
+            f"• 本壘進壘位置總誤差 = {lim['proj_err_norm_m']:.3e} m\n"
+            f"• 終止求根殘差 |y - y_plate| = {abs(lim['proj_root_residual_m']):.2e} m\n"
+            f"• 3D 速球 RK4 ($10^{{-3}}$ vs. $10^{{-5}}$ s) = {lim['ff3d_err_dt1e3_m']:.2e} m"
         ),
-        transform=ax1.transAxes, fontsize=7.6, va="bottom",
-        bbox=dict(boxstyle="round,pad=0.35", fc="#F7F9FC", ec="#B0C4DE", alpha=0.93),
+        transform=ax1.transAxes, fontsize=7.8, va="bottom",
+        bbox=dict(boxstyle="round,pad=0.36", fc="#F7F9FC", ec="#B0C4DE", alpha=0.94),
     )
-    ax1.set_ylim(35.0, 42.6)
-    ax1.set_xlabel("時間 t (s)")
-    ax1.set_ylabel("速度 v (m/s)")
-    ax1.set_title("(a) 純阻力解析解與守恆律極限驗證")
+    ax1.set_xlim(-0.01, t_exact + 0.015)
+    ax1.set_ylim(0.55, 1.92)
+    ax1.set_xlabel("飛行時間 t (s)")
+    ax1.set_ylabel("垂直高度 z (m)")
+    ax1.set_title("(a) 驗證 A：無阻力無旋轉拋體解析解與 RK4 對照")
     ax1.grid(alpha=0.3)
-    ax1.legend(loc="upper right", fontsize=8.5)
+    ax1.legend(loc="upper right", fontsize=8.3, frameon=True)
 
-    # 右圖：雙對數收斂圖（純阻力 1D + 完整 3D 四縫線速球）
-    dts_1d = [0.2, 0.1, 0.05, 0.02, 0.01, 5e-3, 1e-3, 1e-4]
-    errs_euler_1d, errs_rk4_1d = [], []
-    _, v_ref = analytic_drag_only(0.4, v0, env)
-    for dt in dts_1d:
-        steps = int(round(0.4 / dt))
-        for m, lst in [("euler", errs_euler_1d), ("rk4", errs_rk4_1d)]:
-            stepper = step_rk4 if m == "rk4" else step_euler
-            st = np.array([0.0, 0.0, 0.0, 0.0, v0, 0.0])
-            for i in range(steps):
-                st = stepper(derivatives, i * dt, st, dt, np.zeros(3), env)
-            lst.append(max(abs(st[4] - v_ref), 1e-15))
-
-    ax2.loglog(dts_1d, errs_euler_1d, "s--", color="#1F77B4", ms=4.5,
-               label=f"純阻力 Euler (斜率 {lim['drag_slope_euler']:.2f})")
-    ax2.loglog(dts_1d, errs_rk4_1d, "o-", color="#B22222", ms=4.5,
-               label=f"純阻力 RK4 (斜率 {lim['drag_slope_rk4']:.2f})")
-
-    # 3D 完整速球收斂曲線
-    ax2.loglog(lim["ff3d_dts"], lim["ff3d_errs_euler"], "^:", color="#2CA02C", ms=4.5,
+    # 右圖：3D 完整四縫線速球雙對數步長收斂圖
+    ax2.loglog(lim["ff3d_dts"], lim["ff3d_errs_euler"], "s--", color="#1F77B4", ms=5.0,
                label=f"3D 速球 Euler (斜率 {lim['ff3d_slope_euler']:.2f})")
-    ax2.loglog(lim["ff3d_dts"], lim["ff3d_errs_rk4"], "D-", color="#FF7F0E", ms=4.5,
+    ax2.loglog(lim["ff3d_dts"], lim["ff3d_errs_rk4"], "o-", color="#B22222", ms=5.0,
                label=f"3D 速球 RK4 (斜率 {lim['ff3d_slope_rk4']:.2f})")
 
     # 理論斜率參考虛線 O(dt) 與 O(dt^4)
-    dt_ref = np.array([1e-3, 0.2])
-    ax2.loglog(dt_ref, 0.9 * dt_ref, color="#777777", ls="--", lw=1.0, alpha=0.6, label="$O(\\Delta t)$ / $O(\\Delta t^4)$ 參考斜率")
-    ax2.loglog(dt_ref, 3e-4 * (dt_ref ** 4), color="#777777", ls="--", lw=1.0, alpha=0.6)
+    dt_ref = np.array([1e-3, 0.06])
+    ax2.loglog(dt_ref, 1.1 * dt_ref, color="#777777", ls="--", lw=1.0, alpha=0.65, label="$O(\\Delta t)$ / $O(\\Delta t^4)$ 參考斜率")
+    ax2.loglog(dt_ref, 2.2e-3 * (dt_ref ** 4), color="#777777", ls="--", lw=1.0, alpha=0.65)
 
     ax2.axhline(1e-14, color="#999999", ls="-.", lw=0.9, alpha=0.7)
-    ax2.text(1.1e-4, 2.2e-15, "float64 浮點捨入下限 (~$10^{-14}$)", fontsize=7.5, color="#666666", ha="left", va="bottom")
-    ax2.axvline(1e-3, color="gray", ls=":", label="選用步長 $\\Delta t=10^{-3}$ s")
+    ax2.text(1.25e-3, 2.0e-15, "float64 浮點捨入下限 (~$10^{-14}$ m)", fontsize=7.6, color="#666666", ha="left", va="bottom")
+    ax2.axvline(1e-3, color="gray", ls=":", lw=1.3, label="正式選用步長 $\\Delta t=10^{-3}$ s")
 
     pow_fmt = FuncFormatter(lambda v, _: f"$10^{{{int(round(np.log10(v)))}}}$" if v > 0 else "")
     ax2.xaxis.set_major_formatter(pow_fmt)
     ax2.yaxis.set_major_formatter(pow_fmt)
-    ax2.set_ylim(3e-16, 2.0)
+    ax2.set_xlim(4e-4, 0.12)
+    ax2.set_ylim(5e-16, 1.0)
     ax2.set_xlabel("時間步長 $\\Delta t$ (s)")
-    ax2.set_ylabel("數值誤差（速度 m/s 或進壘點 m）")
-    ax2.set_title("(b) Euler vs. RK4 步長收斂階數比較")
+    ax2.set_ylabel("本壘進壘位置數值誤差 (m)")
+    ax2.set_title("(b) 3D 速球 Euler vs. RK4 步長收斂階數比較")
     ax2.grid(True, which="both", alpha=0.25)
-    ax2.legend(loc="lower right", fontsize=7.4, frameon=True)
+    ax2.legend(loc="lower right", fontsize=7.8, frameon=True)
 
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig1_numerical_validation.png", dpi=300)

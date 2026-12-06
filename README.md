@@ -2,13 +2,13 @@
 
 國立中興大學電機資訊學院大一普通物理期末專題。以牛頓第二定律建立包含「重力 + 二次方空氣阻力 + 馬格努斯力」的 3D 物理機制數值模型（搭配 UIUC 3D 軌跡計算器經驗升力係數），並以 2026 年 MLB Statcast（ABS 新制本壘板中央平面）逐球數據進行驗證與環境敏感度分析。
 
-- **書面報告 PDF（21 頁精簡嚴謹版）**：[`docs/report/MLB變化球3D空氣動力學期末專題報告.pdf`](docs/report/MLB變化球3D空氣動力學期末專題報告.pdf)
+- **書面報告 PDF（20 頁精簡嚴謹版）**：[`docs/report/MLB變化球3D空氣動力學期末專題報告.pdf`](docs/report/MLB變化球3D空氣動力學期末專題報告.pdf)
 - **Overleaf 上傳包**：[`docs/report/overleaf_upload.zip`](docs/report/overleaf_upload.zip)
 - **專題規劃書（2026 最終定案口徑）**：[`docs/專題規劃書.md`](docs/專題規劃書.md)
 
 ## 研究內容（與書面報告 100% 對應）
 
-- **數值驗證（Verification A–D）**：手寫 Explicit Euler 與 RK4，搭配具 `[0, dt]` 區間保護（bracketed）與殘差驗收（$|y - y_{\text{plate}}| < 10^{-10}\ \text{m}$）之 Newton–Raphson 本壘板中央（$y_{\text{plate}} = 8.5/12\ \text{ft} \approx 0.2159\ \text{m}$）終止求根；於無阻力拋體、純二次方阻力解析解、無風力學能守恆與等速圓周運動等理想化測試中達雙精度浮點誤差量級（$< 3 \times 10^{-14}\ \text{m}$）與嚴格 1 階／4 階收斂
+- **數值驗證（Verification A 與 3D 收斂）**：手寫 Explicit Euler 與 RK4，搭配具 `[0, dt]` 區間保護（bracketed）與殘差驗收（$|y - y_{\text{plate}}| < 10^{-10}\ \text{m}$）之 Newton–Raphson 本壘板中央（$y_{\text{plate}} = 8.5/12\ \text{ft} \approx 0.2159\ \text{m}$）終止求根；於無阻力無旋轉拋體解析解驗證（誤差 `2.532e-15 m`）與完整 3D 四縫線速球步長收斂測試（Euler 斜率 `1.000`、RK4 斜率 `4.009`、$\Delta t = 10^{-3}\ \text{s}$ 誤差 `2.04e-14 m`）中達雙精度浮點誤差量級
 - **基準進壘點驗證（$\eta = 1$）**：以 7,789 顆 2026 非高海拔例行賽投球，於本壘板中央主指標 `(plate_x, plate_z)` 評估 MAE 與 RMSE（附 `game_pk` 場次層級 1,000 次 Cluster Bootstrap 95% CI）
 - **有／無空氣阻力對比與 $y = 50\ \text{ft}$ 局部 $C_d$ 代理值**：比較無阻力（$C_d = 0$）與標準阻力（$C_d = 0.346$）之本壘末端動能差（`17.2%–17.6%`）與淨高度差（山本曲球達 `-7.40 cm`）；並於同一位置 $y = 50\ \text{ft}$ 處（零風近似、固定代表性密度 $\rho = 1.17\ \text{kg/m}^3$）反推局部有效代理值 `Cd_est_50ft`（中位數 `0.312`，IQR `0.294–0.330`，與 `S_total_50ft` 呈探索性正相關 $r = +0.301$，非風洞直接量測）
 - **跨投手 Sweeper 位移殘差簡要對照**：以大谷翔平 vs. 鄧愷威 Sweeper 比較純馬格努斯反事實 PFX（導入模型等效旋轉縮放參數 $\eta_{\text{eff}} \approx 0.30$）與 Statcast 實測 PFX，呈現 `+22.53 cm` 與 `+20.45 cm` 之垂直 PFX 位移殘差（非直接量測之升力；與縫線尾流效應 SSW 候選機制方向相容），並提供捕手 1:1 透視視角現象學視覺化模擬器
@@ -24,9 +24,9 @@ mlb-pitch-physics/
 │   └── processed/      # 清洗後 SI 數據 pitches_si.csv 及報告核心輸出 CSV（共 6 份）
 ├── docs/
 │   ├── 專題規劃書.md    # 2026 本壘中央最終口徑專題規劃書
-│   └── report/         # LaTeX 原始碼 (main.tex)、21 頁正式 PDF 與 Overleaf ZIP
+│   └── report/         # LaTeX 原始碼 (main.tex)、20 頁正式 PDF 與 Overleaf ZIP
 ├── src/
-│   ├── physics_core.py          # 3D 運動方程、Euler/RK4、區間保護本壘求根、四重理想驗證 A–D
+│   ├── physics_core.py          # 3D 運動方程、Euler/RK4、區間保護本壘求根、驗證 A 與 3D 速球收斂
 │   ├── statcast_io.py           # 資料抓取、英制轉 SI、50 ft 初速回推與清洗
 │   ├── analysis_gyro_env.py     # 基準進壘驗證、y=50 ft 局部 Cd_est_50ft、Sweeper 簡要對比與環境模擬
 │   ├── analysis_tunnel.py       # 山本由伸自然共放球共軌幾何示範
