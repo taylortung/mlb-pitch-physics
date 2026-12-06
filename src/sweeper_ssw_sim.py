@@ -11,7 +11,7 @@
 from pathlib import Path
 
 from matplotlib.animation import FuncAnimation, PillowWriter
-from matplotlib.patches import Polygon
+from matplotlib.patches import FancyBboxPatch, Polygon
 import matplotlib.pyplot as plt
 from matplotlib.widgets import Button, CheckButtons, RadioButtons, Slider
 import numpy as np
@@ -656,19 +656,42 @@ def _create_catcher_anim_artists(
     ax.plot([], [], color="#333333", ls="--", lw=2.3, label="虛線 / 空心：無 SSW（僅馬格努斯，固定實測 η）")
 
     if panel_ax is not None:
+        panel_ax.set_xlim(0.0, 1.0)
+        panel_ax.set_ylim(0.0, 1.0)
         panel_ax.set_axis_off()
+
+        # 上方：等寬圓角白底圖例卡（佔 y = 0.625 ~ 0.992）
+        panel_ax.add_patch(
+            FancyBboxPatch(
+                (0.008, 0.625), 0.984, 0.367,
+                boxstyle="round,pad=0.006,rounding_size=0.022",
+                facecolor="white", edgecolor="#C8D0DC", linewidth=1.4, zorder=1,
+            )
+        )
         handles, labels = ax.get_legend_handles_labels()
         panel_ax.legend(
             handles, labels,
-            loc="upper left", bbox_to_anchor=(0.0, 1.00),
-            fontsize=10.3, frameon=True, facecolor="white", edgecolor="#C8D0DC",
-            borderpad=0.48, labelspacing=0.36, handlelength=2.2,
+            loc="center left", bbox_to_anchor=(0.022, 0.808),
+            fontsize=9.8, frameon=False, labelspacing=0.45, handlelength=2.2,
+        )
+
+        # 下方：等寬圓角即時物理狀態儀表板卡（佔 y = 0.008 ~ 0.585，與上卡鎖定安全間距絕不壓框）
+        panel_ax.add_patch(
+            FancyBboxPatch(
+                (0.008, 0.008), 0.984, 0.577,
+                boxstyle="round,pad=0.006,rounding_size=0.022",
+                facecolor="#F7F9FC", edgecolor="#9EB4CC", linewidth=1.5, zorder=1,
+            )
+        )
+        panel_ax.plot([0.032, 0.968], [0.478, 0.478], color="#CBD6E4", lw=1.1, zorder=2)
+
+        hud_header = panel_ax.text(
+            0.50, 0.532, "", transform=panel_ax.transAxes, ha="center", va="center",
+            fontsize=10.6, fontweight="bold", color="#1A2B42", zorder=9,
         )
         hud = panel_ax.text(
-            0.0, 0.00, "", transform=panel_ax.transAxes, ha="left", va="bottom",
-            fontsize=10.5, linespacing=1.33,
-            bbox=dict(boxstyle="round,pad=0.45", fc="#F7F9FC", ec="#9EB4CC", lw=1.4, alpha=0.97),
-            zorder=9,
+            0.042, 0.243, "", transform=panel_ax.transAxes, ha="left", va="center",
+            fontsize=10.3, linespacing=1.52, color="#1F2937", zorder=9,
         )
     elif compact:
         ax.legend(
@@ -676,6 +699,7 @@ def _create_catcher_anim_artists(
             fontsize=8.0, frameon=True, facecolor="white", edgecolor="#C8D0DC",
             borderpad=0.42, labelspacing=0.32, handlelength=2.0,
         )
+        hud_header = None
         hud = ax.text(
             1.04, 0.52, "", transform=ax.transAxes, ha="left", va="top", fontsize=8.0, linespacing=1.24,
             bbox=dict(boxstyle="round,pad=0.38", fc="#F7F9FC", ec="#9EB4CC", lw=1.2, alpha=0.97),
@@ -687,12 +711,19 @@ def _create_catcher_anim_artists(
             fontsize=11.0, frameon=True, facecolor="white", edgecolor="#C8D0DC",
             borderpad=0.72, labelspacing=0.56, handlelength=2.3,
         )
+        hud_header = None
         hud = ax.text(
             1.03, 0.645, "", transform=ax.transAxes, ha="left", va="top", fontsize=11.4, linespacing=1.48,
             bbox=dict(boxstyle="round,pad=0.62", fc="#F7F9FC", ec="#9EB4CC", lw=1.5, alpha=0.97),
             zorder=9,
         )
-    return {"pitchers": pitcher_artists, "hud": hud, "compact": compact, "has_panel": panel_ax is not None}
+    return {
+        "pitchers": pitcher_artists,
+        "hud": hud,
+        "hud_header": hud_header,
+        "compact": compact,
+        "has_panel": panel_ax is not None,
+    }
 
 
 def _configure_catcher_backgrounds(
@@ -751,9 +782,11 @@ def _render_catcher_frame(
         for p in active_pitchers
     )
     if has_panel:
-        hud_lines = [
-            f"【即時物理狀態儀表板】  t = {t_curr * 1000.0:5.1f} ms ｜ SSW 強度 = {ssw_scale * 100:.0f}%",
-        ]
+        if artists.get("hud_header") is not None:
+            artists["hud_header"].set_text(
+                f"【即時物理狀態儀表板】  t = {t_curr * 1000.0:5.1f} ms ｜ SSW 強度 = {ssw_scale * 100:.0f}%"
+            )
+        hud_lines = []
     elif compact:
         hud_lines = [
             f"【即時狀態】t = {t_curr * 1000.0:5.1f} ms ｜ SSW {ssw_scale * 100:.0f}% ｜ η：{eta_str}",
@@ -834,6 +867,8 @@ def _render_catcher_frame(
     artists["hud"].set_text("\n".join(hud_lines))
 
     flat_artists = [artists["hud"]]
+    if artists.get("hud_header") is not None:
+        flat_artists.append(artists["hud_header"])
     for p in SWEEPER_PITCHERS:
         flat_artists.extend(artists["pitchers"][p].values())
     return tuple(flat_artists)
@@ -887,11 +922,11 @@ def launch_interactive_sweeper_ssw_simulator(
     if default_mode not in MODE_LABELS:
         default_mode = "both"
 
-    fig = plt.figure(figsize=(12.2, 6.5))
-    ax = fig.add_axes([0.065, 0.295, 0.352, 0.625])
-    ax.set_anchor("W")
-    ax_panel = fig.add_axes([0.428, 0.285, 0.555, 0.640])
-    fig.suptitle(REPORT_TITLE, fontsize=12.8, fontweight="bold", y=0.968)
+    fig = plt.figure(figsize=(11.2, 6.6))
+    ax = fig.add_axes([0.068, 0.285, 0.405, 0.630])
+    ax.set_anchor("E")
+    ax_panel = fig.add_axes([0.495, 0.285, 0.460, 0.630])
+    fig.suptitle(REPORT_TITLE, fontsize=13.0, fontweight="bold", y=0.968)
     artists = _create_catcher_anim_artists(ax, specs, compact=True, panel_ax=ax_panel)
 
     n_play = 70
@@ -940,9 +975,9 @@ def launch_interactive_sweeper_ssw_simulator(
         )
         fig.canvas.draw_idle()
 
-    # 底部四欄控制列（固定實測 η_eff，移除多餘倍率拉桿，專注操作 SSW 強度與對照模式）
+    # 底部四欄控制列（左右邊界與上方主視覺對齊，固定實測 η_eff，專注操作 SSW 強度與對照模式）
     mode_list = list(MODE_LABELS.values())
-    ax_mode = fig.add_axes([0.030, 0.022, 0.175, 0.142], facecolor="#F7F9FC")
+    ax_mode = fig.add_axes([0.045, 0.024, 0.175, 0.142], facecolor="#F7F9FC")
     ax_mode.set_title("顯示投手模式", fontsize=9.2, fontweight="bold", pad=4)
     radio_mode = RadioButtons(
         ax_mode,
@@ -951,22 +986,22 @@ def launch_interactive_sweeper_ssw_simulator(
         label_props={"fontsize": [9.0]},
     )
 
-    ax_ssw = fig.add_axes([0.245, 0.084, 0.295, 0.038])
+    ax_ssw = fig.add_axes([0.258, 0.086, 0.290, 0.036])
     slider_ssw = Slider(ax_ssw, "", 0.0, 150.0, valinit=100.0, valstep=5.0, valfmt="%.0f%%")
     slider_ssw.valtext.set_fontsize(9.4)
     slider_ssw.valtext.set_fontweight("bold")
     fig.text(
-        0.392, 0.140, "SSW 縫線尾流強度 (%)",
+        0.403, 0.140, "SSW 縫線尾流強度 (%)",
         ha="center", va="bottom", fontsize=9.4, fontweight="bold", color="#222222",
     )
     o_eta = specs["ohtani"]["eta_opt"] * 100.0
     t_eta = specs["teng"]["eta_opt"] * 100.0
     fig.text(
-        0.392, 0.038, f"固定實測等效旋轉效率：大谷 η = {o_eta:.1f}% ｜ 鄧愷威 η = {t_eta:.1f}%",
+        0.403, 0.040, f"固定實測等效旋轉效率：大谷 η = {o_eta:.1f}% ｜ 鄧愷威 η = {t_eta:.1f}%",
         ha="center", va="center", fontsize=8.4, color="#4A5568",
     )
 
-    ax_opts = fig.add_axes([0.605, 0.022, 0.215, 0.142], facecolor="#F7F9FC")
+    ax_opts = fig.add_axes([0.602, 0.024, 0.212, 0.142], facecolor="#F7F9FC")
     ax_opts.set_title("對照設定", fontsize=9.2, fontweight="bold", pad=4)
     check_opts = CheckButtons(
         ax_opts,
@@ -975,15 +1010,15 @@ def launch_interactive_sweeper_ssw_simulator(
         label_props={"fontsize": [8.9]},
     )
 
-    ax_toggle = fig.add_axes([0.848, 0.123, 0.128, 0.043])
+    ax_toggle = fig.add_axes([0.835, 0.125, 0.120, 0.043])
     btn_toggle = Button(ax_toggle, "暫停")
     btn_toggle.label.set_fontsize(9.0)
 
-    ax_replay = fig.add_axes([0.848, 0.072, 0.128, 0.043])
+    ax_replay = fig.add_axes([0.835, 0.074, 0.120, 0.043])
     btn_replay = Button(ax_replay, "重播")
     btn_replay.label.set_fontsize(9.0)
 
-    ax_reset = fig.add_axes([0.848, 0.021, 0.128, 0.043])
+    ax_reset = fig.add_axes([0.835, 0.023, 0.120, 0.043])
     btn_reset = Button(ax_reset, "重設參數")
     btn_reset.label.set_fontsize(9.0)
 
