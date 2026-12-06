@@ -552,7 +552,7 @@ def plot_sweeper_ssw_static(specs: dict[str, dict], out_path: Path | None = None
         ax.plot(pr_no[:, 0], pr_no[:, 1], color=c, ls="--", lw=2.6, alpha=0.90, zorder=4)
         ax.plot(
             pr_yes[:, 0], pr_yes[:, 1], color=c, ls="-", lw=3.8, zorder=5,
-            label=f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, 轉軸 {sp['spin_axis_deg']:.0f}°, Δφ={sp['delta_phi_deg']:+.1f}°）",
+            label=f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, 轉軸 {sp['spin_axis_deg']:.1f}°, Δφ={sp['delta_phi_deg']:+.1f}°）",
         )
 
         nx, nz = float(pr_no[-1, 0]), float(pr_no[-1, 1])
@@ -625,9 +625,9 @@ def _create_catcher_anim_artists(
         (bg_yes,) = ax.plot([], [], color=c, ls=":", lw=1.1, alpha=0.32, zorder=2)
         (line_no,) = ax.plot([], [], color=c, ls="--", lw=2.4 if compact else 2.5, alpha=0.90, zorder=4)
         lbl_txt = (
-            f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, 轉軸 {sp['spin_axis_deg']:.0f}°, η={sp['eta_opt']*100:.1f}%, Δφ={sp['delta_phi_deg']:+.1f}°）"
+            f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, 轉軸 {sp['spin_axis_deg']:.1f}°, η={sp['eta_opt']*100:.1f}%, Δφ={sp['delta_phi_deg']:+.1f}°）"
             if panel_ax is not None
-            else f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, 轉軸 {sp['spin_axis_deg']:.0f}°, Δφ={sp['delta_phi_deg']:+.1f}°）"
+            else f"{sp['name_zh']} ST（{sp['spin_rpm']:.0f} rpm, 轉軸 {sp['spin_axis_deg']:.1f}°, Δφ={sp['delta_phi_deg']:+.1f}°）"
         )
         (line_yes,) = ax.plot([], [], color=c, ls="-", lw=3.5 if compact else 3.6, zorder=5, label=lbl_txt)
         (conn,) = ax.plot([], [], color=c, ls="-", lw=2.4, alpha=0.88, zorder=6)

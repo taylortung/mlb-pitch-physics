@@ -499,7 +499,7 @@ def environment_scan(rep_pitches: dict[str, pd.Series], eta_map: dict[str, float
 
 
 def acceleration_angle_audit(df: pd.DataFrame, env: Environment | None = None) -> pd.DataFrame:
-    """輔助物理驗證（對齊 Nathan & Smith 2020）：比較全程平均加速度與扣除阻力後之轉軸夾角差 Δφ。
+    """輔助物理驗證（對齊 Smith, Nathan & Pavlidis, 2020）：比較全程平均加速度與扣除阻力後之轉軸夾角差 Δφ。
 
     逐球依 Statcast 等加速度求飛行中點速度方向 v_hat，將氣動加速度 a_aero = (ax, ay, az + g)
     扣除平行速度的空氣阻力分量：a_perp = a_aero - (a_aero · v_hat) v_hat，
@@ -727,7 +727,10 @@ def estimate_empirical_cd(
     q25_all, med_all, q75_all = np.percentile(valid["Cd_est"], [25, 50, 75])
 
     global_stats = {
+        "n_raw": int(len(per_pitch)),
         "n_valid": int(len(valid)),
+        "n_excluded": int(len(per_pitch) - len(valid)),
+        "excluded_pct": float(100.0 * (len(per_pitch) - len(valid)) / max(len(per_pitch), 1)),
         "cd_median": float(med_all),
         "cd_q25": float(q25_all),
         "cd_q75": float(q75_all),

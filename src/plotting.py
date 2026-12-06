@@ -270,7 +270,7 @@ def plot_fig4_sweeper_comparison(sw_df: pd.DataFrame, df: pd.DataFrame | None = 
         ax1.scatter(x1, z1, s=110, marker=m, facecolors="white", edgecolor=c, lw=2, zorder=4)
         ax1.scatter(x2, z2, s=110, marker=m, color=c, alpha=0.5, edgecolor="k", lw=1.2, zorder=4)
         ax1.scatter(xr, zr, s=140, marker=m, color=c, edgecolor="k", lw=1.5, zorder=5,
-                    label=f"{name} ({r['spin_rpm']:.0f} rpm, {r['spin_axis_deg']:.0f}°)")
+                    label=f"{name} ({r['spin_rpm']:.0f} rpm, {r['spin_axis_deg']:.1f}°)")
 
         # 階段 1 箭頭：Gyro Spin 修正 (η=1 -> η_opt)
         ax1.annotate("", xy=(x2, z2), xytext=(x1, z1),
@@ -507,19 +507,19 @@ def plot_fig7_tunneling(tun_cu: dict, tun_fs: dict):
     setup_matplotlib()
     fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(16.8, 5.2))
 
-    # (a) 側面視角 (y vs z)：FF vs CU
+    # (a) 側面視角 (y vs z)：FF vs CU（理想共軌）
     t_ff = tun_cu["traj_a"]
     t_cu = tun_cu["traj_b"]
-    ax1.plot(t_ff[:, 2], t_ff[:, 3] * 100, color=PITCH_COLORS["FF"], lw=2.4, label="四縫線 FF (上旋撐高)")
-    ax1.plot(t_cu[:, 2], t_cu[:, 3] * 100, color=PITCH_COLORS["CU"], lw=2.4, label="曲球 CU (下旋急墜)")
-    ax1.axvline(Y_DECISION, color="gray", ls="--", lw=1.2, label=f"決策點 y={Y_DECISION:.2f} m")
+    ax1.plot(t_ff[:, 2], t_ff[:, 3] * 100, color=PITCH_COLORS["FF"], lw=2.4, label="四縫線 FF (後旋撐高)")
+    ax1.plot(t_cu[:, 2], t_cu[:, 3] * 100, color=PITCH_COLORS["CU"], lw=2.4, label="曲球 CU (前旋急墜)")
+    ax1.axvline(Y_DECISION, color="gray", ls="--", lw=1.2, label=f"決策面 y={Y_DECISION:.2f} m")
 
     ax1.scatter([t_ff[0, 2]], [t_ff[0, 3] * 100], color="black", marker="*", s=120, zorder=5)
     ax1.text(t_ff[0, 2] - 0.3, t_ff[0, 3] * 100 - 11, "相同放球點", fontsize=8.2, fontweight="bold")
     dec_z_cu = tun_cu["dec_pos_a_m"][1] * 100
     ax1.scatter([Y_DECISION], [dec_z_cu], color="black", s=45, zorder=5)
     ax1.annotate(
-        f"決策點重疊\n({tun_cu['dist_decision_cm']:.2f} cm)",
+        f"理想共軌交會\n(< 0.01 cm)",
         xy=(Y_DECISION, dec_z_cu),
         xytext=(Y_DECISION + 1.4, dec_z_cu - 24),
         fontsize=8.2,
@@ -540,37 +540,38 @@ def plot_fig7_tunneling(tun_cu: dict, tun_fs: dict):
     ax1.invert_xaxis()
     ax1.set_xlabel("距本壘距離 y (m，左為投手 $\\rightarrow$ 右為本壘)")
     ax1.set_ylabel("垂直高度 z (cm，離地高度)")
-    ax1.set_title("(a) 側面視角：山本 FF vs. CU")
+    ax1.set_title("(a) 側面視角：山本 FF vs. CU（理想共軌）")
     ax1.grid(alpha=0.3)
     ax1.legend(loc="lower left", fontsize=8.0)
 
-    # (b) 側面視角 (y vs z)：FF vs FS（完整呈現指叉球急墜分叉）
+    # (b) 側面視角 (y vs z)：FF vs FS（自然共放球，圖線與標註框完全同口徑）
     t_ff2 = tun_fs["traj_a"]
-    t_fs = tun_fs["traj_b"]
+    t_fs_nat = tun_fs.get("traj_b_untuned", tun_fs["traj_b"])
     ax2.plot(t_ff2[:, 2], t_ff2[:, 3] * 100, color=PITCH_COLORS["FF"], lw=2.4, label="四縫線 FF")
-    ax2.plot(t_fs[:, 2], t_fs[:, 3] * 100, color=PITCH_COLORS["FS"], lw=2.4, label="指叉球 FS (弱上旋下沉)")
-    ax2.axvline(Y_DECISION, color="gray", ls="--", lw=1.2, label=f"決策點 y={Y_DECISION:.2f} m")
+    ax2.plot(t_fs_nat[:, 2], t_fs_nat[:, 3] * 100, color=PITCH_COLORS["FS"], lw=2.4, label="指叉球 FS (自然共放球)")
+    ax2.axvline(Y_DECISION, color="gray", ls="--", lw=1.2, label=f"決策面 y={Y_DECISION:.2f} m")
 
     ax2.scatter([t_ff2[0, 2]], [t_ff2[0, 3] * 100], color="black", marker="*", s=120, zorder=5)
     dec_z_fs = tun_fs["dec_pos_a_m"][1] * 100
     ax2.scatter([Y_DECISION], [dec_z_fs], color="black", s=45, zorder=5)
     y_mid_pre = 0.5 * (t_ff2[0, 2] + Y_DECISION)
     z_mid_pre = 0.5 * (t_ff2[0, 3] * 100 + dec_z_fs)
+    rem_fs_nat = tun_fs.get("untuned_remaining_time_b_ms", tun_fs["remaining_time_b_ms"])
     ax2.text(
         y_mid_pre, z_mid_pre - 22.0,
-        f"自然共放球分離倍率 {tun_fs['separation_ratio']:.2f}×\n(剩餘 {tun_fs['remaining_time_b_ms']:.1f} ms 急遽下墜)",
-        fontsize=8.1, ha="center",
+        f"自然共放球分離倍率 {tun_fs['separation_ratio']:.2f}×\n(決策面 {tun_fs['untuned_dist_decision_cm']:.1f} cm → 本壘 {tun_fs['untuned_dist_plate_cm']:.1f} cm；FS 剩 {rem_fs_nat:.1f} ms)",
+        fontsize=7.6, ha="center",
         bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="lightgray", alpha=0.92),
     )
 
     z_ff2_end = t_ff2[-1, 3] * 100
-    z_fs_end = t_fs[-1, 3] * 100
+    z_fs_end = t_fs_nat[-1, 3] * 100
     ax2.annotate("", xy=(Y_PLATE, z_ff2_end), xytext=(Y_PLATE, z_fs_end),
                  arrowprops=dict(arrowstyle="<->", color="#2CA02C", lw=1.8))
     ax2.text(
         Y_PLATE + 0.55, z_fs_end - 8.5,
-        f"本壘垂直差 {abs(z_ff2_end - z_fs_end):.1f} cm\n(本壘總距 {tun_fs['dist_plate_cm']:.1f} cm)",
-        fontsize=8.2, color="#2CA02C", fontweight="bold", ha="right", va="top",
+        f"自然本壘垂直差 {abs(z_ff2_end - z_fs_end):.1f} cm\n(空間總距 {tun_fs['untuned_dist_plate_cm']:.1f} cm)",
+        fontsize=8.1, color="#2CA02C", fontweight="bold", ha="right", va="top",
         bbox=dict(boxstyle="round,pad=0.25", fc="#F3FAF3", ec="#98D098", alpha=0.92),
     )
 
@@ -578,7 +579,7 @@ def plot_fig7_tunneling(tun_cu: dict, tun_fs: dict):
     ax2.invert_xaxis()
     ax2.set_xlabel("距本壘距離 y (m，左為投手 $\\rightarrow$ 右為本壘)")
     ax2.set_ylabel("垂直高度 z (cm，離地高度)")
-    ax2.set_title("(b) 側面視角：山本 FF vs. FS")
+    ax2.set_title("(b) 側面視角：山本 FF vs. FS（自然共放球）")
     ax2.grid(alpha=0.3)
     ax2.legend(loc="lower left", fontsize=8.0)
 
@@ -586,8 +587,8 @@ def plot_fig7_tunneling(tun_cu: dict, tun_fs: dict):
     ax3.plot([-21.6, 21.6, 21.6, -21.6, -21.6], [46, 46, 107, 107, 46], "k--", lw=1.0, alpha=0.55, label="好球帶參考框")
     for tr, color, lbl in [
         (t_ff, PITCH_COLORS["FF"], "FF 四縫線"),
-        (t_fs, PITCH_COLORS["FS"], "FS 指叉球"),
-        (t_cu, PITCH_COLORS["CU"], "CU 曲球"),
+        (tun_fs["traj_b"], PITCH_COLORS["FS"], "FS 指叉球 (理想共軌)"),
+        (t_cu, PITCH_COLORS["CU"], "CU 曲球 (理想共軌)"),
     ]:
         ax3.plot(tr[:, 1] * 100, tr[:, 3] * 100, color=color, lw=2.2, label=lbl)
         ax3.scatter([tr[-1, 1] * 100], [tr[-1, 3] * 100], color=color, s=55, edgecolor="k", lw=0.9, zorder=5)
@@ -627,21 +628,22 @@ def plot_fig8_empirical_cd(
     ax1.axhline(0.346, color="#B22222", ls="--", lw=1.4, label="模型基準常數 $C_d = 0.346$")
     ax1.axhline(cd_stats["cd_median"], color="#1F77B4", ls=":", lw=1.5, label=f"實測中位數 $C_d = {cd_stats['cd_median']:.3f}$")
 
+    n_raw_cd = int(cd_stats.get("n_raw", cd_stats["n_valid"]))
     ax1.text(
         0.03, 0.96,
         (
-            f"有效樣本 N = {cd_stats['n_valid']:,}（非 COL）\n"
+            f"有效樣本 N = {cd_stats['n_valid']:,} / {n_raw_cd:,}（非 COL）\n"
             f"中位數 = {cd_stats['cd_median']:.3f}（IQR {cd_stats['cd_q25']:.3f}–{cd_stats['cd_q75']:.3f}）\n"
-            f"與轉速比 $S$ 相關 $r = {cd_stats['r_cd_S']:+.3f}$\n"
-            f"與球速 $|v|$ 相關 $r = {cd_stats['r_cd_speed']:+.3f}$"
+            f"與 $S_{{\\mathrm{{total}}}}$ 相關 $r = {cd_stats['r_cd_S']:+.3f}$\n"
+            f"與球速 $|\\vec{{v}}_{{\\mathrm{{mid}}}}|$ 相關 $r = {cd_stats['r_cd_speed']:+.3f}$"
         ),
         transform=ax1.transAxes, fontsize=8.0, va="top",
         bbox=dict(boxstyle="round,pad=0.32", fc="#F7F9FC", ec="#B0C4DE", alpha=0.94),
     )
     ax1.set_ylim(0.22, 0.46)
-    ax1.set_xlabel("總無因次旋轉參數 $S = R\\omega / |v|$")
+    ax1.set_xlabel("總無因次旋轉參數 $S_{\\mathrm{total}} = r\\omega_{\\mathrm{total}} / |\\vec{v}_{\\mathrm{mid}}|$")
     ax1.set_ylabel("實測反推阻力係數 $C_{d,\\mathrm{est}}$")
-    ax1.set_title("(a) 實測阻力係數 $C_d$ 隨旋轉參數 $S$ 變化趨勢")
+    ax1.set_title("(a) 實測阻力係數 $C_d$ 隨總旋轉參數 $S_{\\mathrm{total}}$ 變化趨勢")
     ax1.grid(alpha=0.28)
     ax1.legend(loc="lower right", fontsize=7.4, ncol=2, frameon=True)
 
