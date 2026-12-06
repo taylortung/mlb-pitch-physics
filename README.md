@@ -87,7 +87,7 @@ python run_drag_comparison.py --no-show
 # 輸出摘要 CSV、300 DPI 靜態圖與動態 GIF，並開啟捕手視角互動模擬視窗
 python run_sweeper_ssw_sim.py
 
-# 略過 GIF 匯出，秒開捕手視角即時互動視窗（支援調整 SSW 強度 %、η 倍率、共同放球點與 η=1 對照）
+# 略過 GIF 匯出，秒開捕手視角即時互動視窗（固定實測 η_eff，支援調整 SSW 強度 %、共同放球點與 η=1 對照）
 python run_sweeper_ssw_sim.py --no-gif
 
 # 指定單一投手模式（ohtani / teng / both）
