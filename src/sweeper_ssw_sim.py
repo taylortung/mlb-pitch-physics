@@ -661,13 +661,13 @@ def _create_catcher_anim_artists(
         panel_ax.legend(
             handles, labels,
             loc="upper left", bbox_to_anchor=(0.0, 1.00),
-            fontsize=9.5, frameon=True, facecolor="white", edgecolor="#C8D0DC",
-            borderpad=0.45, labelspacing=0.36, handlelength=2.1,
+            fontsize=10.3, frameon=True, facecolor="white", edgecolor="#C8D0DC",
+            borderpad=0.48, labelspacing=0.36, handlelength=2.2,
         )
         hud = panel_ax.text(
-            0.0, 0.01, "", transform=panel_ax.transAxes, ha="left", va="bottom",
-            fontsize=9.8, linespacing=1.34,
-            bbox=dict(boxstyle="round,pad=0.46", fc="#F7F9FC", ec="#9EB4CC", lw=1.4, alpha=0.97),
+            0.0, 0.00, "", transform=panel_ax.transAxes, ha="left", va="bottom",
+            fontsize=10.5, linespacing=1.33,
+            bbox=dict(boxstyle="round,pad=0.45", fc="#F7F9FC", ec="#9EB4CC", lw=1.4, alpha=0.97),
             zorder=9,
         )
     elif compact:
@@ -753,7 +753,6 @@ def _render_catcher_frame(
     if has_panel:
         hud_lines = [
             f"【即時物理狀態儀表板】  t = {t_curr * 1000.0:5.1f} ms ｜ SSW 強度 = {ssw_scale * 100:.0f}%",
-            "",
         ]
     elif compact:
         hud_lines = [
@@ -889,9 +888,9 @@ def launch_interactive_sweeper_ssw_simulator(
         default_mode = "both"
 
     fig = plt.figure(figsize=(12.2, 6.5))
-    ax = fig.add_axes([0.068, 0.295, 0.360, 0.625])
+    ax = fig.add_axes([0.065, 0.295, 0.352, 0.625])
     ax.set_anchor("W")
-    ax_panel = fig.add_axes([0.440, 0.295, 0.542, 0.625])
+    ax_panel = fig.add_axes([0.428, 0.285, 0.555, 0.640])
     fig.suptitle(REPORT_TITLE, fontsize=12.8, fontweight="bold", y=0.968)
     artists = _create_catcher_anim_artists(ax, specs, compact=True, panel_ax=ax_panel)
 
