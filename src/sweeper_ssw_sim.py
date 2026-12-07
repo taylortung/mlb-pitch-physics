@@ -4,7 +4,7 @@
 - 採用「真實捕手視角針孔透視投影（Catcher's-Eye Perspective）」：假設捕手蹲在本壘後方
   (y_eye = -2.2 m, z_eye = 0.85 m) 平視投手丘，將三維飛行軌跡投影至本壘中央平面 (y = Y_PLATE)。
 - 在本壘處保持嚴格 1:1 真實公分比例（好球帶與進壘點即為真實公分座標），同時保留遠端投手丘、
-  放球點與距離遞近的球體透視放大效應，清楚突顯有無 SSW 所造成逾 21~23 cm 的升力落差。
+  放球點與距離遞近的球體透視放大效應，清楚突顯純馬格努斯與樣本內現象學校準軌跡逾 20 cm 之描述性 PFX 位移差。
 - 一律使用 SI 制，僅依賴既有 `src.*` 模組，不修改任何現有程式碼。
 """
 
@@ -574,7 +574,7 @@ def plot_sweeper_ssw_static(specs: dict[str, dict], out_path: Path | None = None
         co = callout_Targets[p]
         mid_x, mid_z = 0.5 * (nx + yx), 0.5 * (nz + yz)
         ax.annotate(
-            f"{sp['short_zh']} 非馬格努斯位移殘差\n垂直 Δz = {item['ssw_dz_cm']:+.1f} cm\n橫移 Δx = {item['ssw_dx_cm']:+.1f} cm",
+            f"{sp['short_zh']} 描述性 PFX 位移差\n垂直 Δz = {item['ssw_dz_cm']:+.1f} cm\n橫移 Δx = {item['ssw_dx_cm']:+.1f} cm",
             xy=(mid_x, mid_z),
             xytext=(co["box_x"], co["box_z"]),
             ha=co["ha"], va="center", fontsize=9.2, fontweight="bold", color=c,
@@ -588,7 +588,7 @@ def plot_sweeper_ssw_static(specs: dict[str, dict], out_path: Path | None = None
             f"   • 初速 {sp['v0_m_s']:.1f} m/s ｜ 轉速 {sp['spin_rpm']:.0f} rpm ｜ 光學轉軸 {sp['spin_axis_deg']:.1f}°\n"
             f"   • 純馬格努斯進壘：({nx:+.1f}, {nz:.1f}) cm\n"
             f"   • 現象學校準進壘：({yx:+.1f}, {yz:.1f}) cm\n"
-            f"   ★ PFX 位移殘差總距：{item['ssw_dist_cm']:.1f} cm（垂直殘差 {item['ssw_dz_cm']:+.1f} cm）"
+            f"   ★ 描述性 PFX 位移差總距：{item['ssw_dist_cm']:.1f} cm（垂直差 {item['ssw_dz_cm']:+.1f} cm）"
         )
 
     avg_eta = float(np.mean([specs[p]["eta_opt"] for p in SWEEPER_PITCHERS]))
@@ -602,7 +602,7 @@ def plot_sweeper_ssw_static(specs: dict[str, dict], out_path: Path | None = None
     )
     ax.text(
         1.035, 0.61,
-        "【位移殘差對照摘要（樣本內現象學校準）】\n\n" + "\n\n".join(summary_blocks),
+        "【描述性 PFX 位移差摘要（樣本內現象學校準）】\n\n" + "\n\n".join(summary_blocks),
         transform=ax.transAxes, ha="left", va="top", fontsize=9.3, linespacing=1.42,
         bbox=dict(boxstyle="round,pad=0.52", fc="#FFFDF7", ec="#B8C4D4", lw=1.4, alpha=0.98),
     )

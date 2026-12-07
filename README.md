@@ -2,18 +2,18 @@
 
 國立中興大學電機資訊學院大一普通物理期末專題。以牛頓第二定律建立包含「重力 + 二次方空氣阻力 + 馬格努斯力」的 3D 物理機制數值模型（搭配 UIUC 3D 軌跡計算器經驗升力係數），並以 2026 年 MLB Statcast（ABS 新制本壘板中央平面）逐球數據進行驗證與環境敏感度分析。
 
-- **書面報告 PDF（20 頁精簡嚴謹版）**：[`docs/report/MLB變化球3D空氣動力學期末專題報告.pdf`](docs/report/MLB變化球3D空氣動力學期末專題報告.pdf)
+- **書面報告 PDF（21 頁精簡嚴謹版）**：[`docs/report/MLB變化球3D空氣動力學期末專題報告.pdf`](docs/report/MLB變化球3D空氣動力學期末專題報告.pdf)
 - **Overleaf 上傳包**：[`docs/report/overleaf_upload.zip`](docs/report/overleaf_upload.zip)
 - **專題規劃書（2026 最終定案口徑）**：[`docs/專題規劃書.md`](docs/專題規劃書.md)
 
 ## 研究內容（與書面報告 100% 對應）
 
 - **數值驗證（Verification A 與 3D 收斂）**：手寫 Explicit Euler 與 RK4，搭配具 `[0, dt]` 區間保護（bracketed）與殘差驗收（$|y - y_{\text{plate}}| < 10^{-10}\ \text{m}$）之 Newton–Raphson 本壘板中央（$y_{\text{plate}} = 8.5/12\ \text{ft} \approx 0.2159\ \text{m}$）終止求根；於無阻力無旋轉拋體解析解驗證（誤差 `2.532e-15 m`）與完整 3D 四縫線速球步長收斂測試（Euler 斜率 `1.000`、RK4 斜率 `4.009`、$\Delta t = 10^{-3}\ \text{s}$ 誤差 `2.04e-14 m`）中達雙精度浮點誤差量級
-- **基準進壘點驗證（$\eta = 1$）**：以 7,789 顆 2026 非高海拔例行賽投球，於本壘板中央主指標 `(plate_x, plate_z)` 評估 MAE 與 RMSE（附 `game_pk` 場次層級 1,000 次 Cluster Bootstrap 95% CI）
-- **有／無空氣阻力對比與 $y = 50\ \text{ft}$ 局部 $C_d$ 代理值**：比較無阻力（$C_d = 0$）與標準阻力（$C_d = 0.346$）之本壘末端動能差（`17.2%–17.6%`）與淨高度差（山本曲球達 `-7.40 cm`）；並於同一位置 $y = 50\ \text{ft}$ 處（零風近似、固定代表性密度 $\rho = 1.17\ \text{kg/m}^3$）反推局部有效代理值 `Cd_est_50ft`（中位數 `0.312`，IQR `0.294–0.330`，與 `S_total_50ft` 呈探索性正相關 $r = +0.301$，非風洞直接量測）
-- **跨投手 Sweeper 位移殘差簡要對照**：以大谷翔平 vs. 鄧愷威 Sweeper 比較純馬格努斯反事實 PFX（導入模型等效旋轉縮放參數 $\eta_{\text{eff}} \approx 0.30$）與 Statcast 實測 PFX，呈現 `+22.53 cm` 與 `+20.45 cm` 之垂直 PFX 位移殘差（非直接量測之升力；與縫線尾流效應 SSW 候選機制方向相容），並提供捕手 1:1 透視視角現象學視覺化模擬器
-- **純物理環境敏感度模擬（$\eta = 1$）**：掃描代表性高海拔低密度情境（$\rho = 1.010$ vs. $1.170\ \text{kg/m}^3$）與 $10\ \text{m/s}$ 順、逆、側風對本壘進壘點之純物理偏移（山本曲球於 $10\ \text{m/s}$ 逆風總偏移達 `43.2 cm`）
-- **山本由伸自然共放球共軌幾何示範（$\eta = 1$，無最佳化）**：於相同放球點直接以合成中位數代表球模擬至決策基準面（$y = 23.8\ \text{ft} = 7.254\ \text{m}$，區間保護 RK4 求根）與本壘中央，`FF` vs. `FS` 幾何距離由 `3.02 cm` 擴大 `6.00×` 至 `18.13 cm`
+- **基準進壘點驗證（$\eta_{\text{eff}} = 1$）**：以 7,789 顆 2026 非高海拔例行賽投球，於本壘板中央主指標 `(plate_x, plate_z)` 評估 MAE 與 RMSE（附 `game_pk` 場次層級 1,000 次 Cluster Bootstrap 95% CI，最大單側偏離幅度 `0.43–4.62 cm`；$\eta_{\text{eff}} = 1$ 代表模型不額外縮放有效旋轉向量，不代表真實 Gyro 比例為零）
+- **有／無空氣阻力對比與 $y = 50\ \text{ft}$ 局部 $C_d$ 代理值**：比較無阻力（$C_d = 0$）與標準阻力（$C_d = 0.346$）之本壘末端動能差（`17.2%–17.6%`）與淨高度差（山本曲球達 `-7.40 cm`）；並於同一位置 $y = 50\ \text{ft}$ 處（零風近似、固定代表性密度 $\rho = 1.17\ \text{kg/m}^3$）反推局部有效代理值 `Cd_est_50ft`（中位數 `0.312`，IQR `0.294–0.330`，較常數基準 `0.346` 低約 `9.8%`；與 `S_total_50ft` 呈跨球種非因果探索性正相關 $r = +0.301$，非風洞直接量測）
+- **跨投手 Sweeper 描述性 PFX 位移差簡要對照**：以大谷翔平（$N = 393$）vs. 鄧愷威（$N = 439$）Sweeper 經樣本內一維最佳化（最小化本壘進壘 RMSE，未切分獨立測試集）得現象學校準縮放參數 $\eta_{\text{eff}} = 30.4\%$ 與 $29.8\%$，呈現 Statcast 官方 PFX 與模型反事實 PFX 間 `+22.53 cm` 與 `+20.45 cm` 之描述性垂直位移差（兩套定義不同，不代表嚴格預測殘差，亦不直接換算為升力；方向與 SSW 候選機制相容），並提供捕手 1:1 透視視角現象學視覺化模擬器
+- **純物理環境敏感度模擬（$\eta_{\text{eff}} = 1$）**：掃描代表性高海拔低密度情境（$\rho = 1.010$ vs. $1.170\ \text{kg/m}^3$，非實戰單場觀測幅度）與 $10\ \text{m/s}$ 順風（$-y$）、逆風（$+y$）、側風（$+x$）對本壘進壘點之純物理偏移（山本曲球於 $10\ \text{m/s}$ 逆風總偏移達 `43.2 cm`）
+- **山本由伸自然共放球共軌幾何示範（$\eta_{\text{eff}} = 1$，無最佳化）**：於相同放球點直接以合成中位數代表球模擬至打者決策參考平面（幾何分析用，$y = 23.8\ \text{ft} = 7.254\ \text{m}$，區間保護 RK4 求根）與本壘中央，`FF` vs. `FS` 幾何距離由 `3.02 cm` 擴大 `6.00×` 至 `18.13 cm`
 
 ## 目錄結構
 
@@ -24,7 +24,7 @@ mlb-pitch-physics/
 │   └── processed/      # 清洗後 SI 數據 pitches_si.csv 及報告核心輸出 CSV（共 6 份）
 ├── docs/
 │   ├── 專題規劃書.md    # 2026 本壘中央最終口徑專題規劃書
-│   └── report/         # LaTeX 原始碼 (main.tex)、20 頁正式 PDF 與 Overleaf ZIP
+│   └── report/         # LaTeX 原始碼 (main.tex)、21 頁正式 PDF 與 Overleaf ZIP
 ├── src/
 │   ├── physics_core.py          # 3D 運動方程、Euler/RK4、區間保護本壘求根、驗證 A 與 3D 速球收斂
 │   ├── statcast_io.py           # 資料抓取、英制轉 SI、50 ft 初速回推與清洗
@@ -94,11 +94,11 @@ python run_sweeper_ssw_sim.py --no-gif
 | 類別 | 檔案 | 說明 |
 | :--- | :--- | :--- |
 | **清洗資料** | `data/processed/pitches_si.csv` | 2026 例行賽四位投手共 7,905 顆 SI 制投球資料（7,789 非 COL / 116 COL） |
-| **基準驗證** | `data/processed/table1_baseline_errors.csv` | 基準模型（$\eta = 1$）本壘板中央進壘點誤差（MAE 與 `game_pk` 場次 Cluster Bootstrap RMSE 95% CI；報告表 5） |
+| **基準驗證** | `data/processed/table1_baseline_errors.csv` | 基準模型（$\eta_{\text{eff}} = 1$）本壘板中央進壘點誤差（MAE 與 `game_pk` 場次 Cluster Bootstrap RMSE 95% CI；報告表 5） |
 | **局部阻力代理** | `data/processed/table3_empirical_cd.csv` | $y = 50\ \text{ft}$ 同點局部有效阻力係數代理值 `Cd_est_50ft`（零風、固定 $\rho = 1.17$；報告圖 6） |
 | **阻力對照** | `data/processed/drag_comparison_summary.csv` | 四位投手 8 顆代表球有／無空氣阻力之末速衰減、末端動能差與本壘淨高度差（報告圖 5、表 6） |
-| **Sweeper 簡要對照** | `data/processed/exp1_sweeper_comparison.csv`、`data/processed/sweeper_ssw_sim_summary.csv` | 大谷 vs. 鄧愷威 Sweeper 官方 PFX 與模型反事實 PFX 位移殘差及樣本內現象學參數化摘要（報告圖 7、圖 8） |
-| **環境模擬** | `data/processed/exp2_environment_scan.csv` | 基準模型（$\eta = 1$）代表性高海拔低密度與順、逆、側風純物理偏移表（報告圖 9、表 7） |
+| **Sweeper 簡要對照** | `data/processed/exp1_sweeper_comparison.csv`、`data/processed/sweeper_ssw_sim_summary.csv` | 大谷 vs. 鄧愷威 Sweeper 官方 PFX 與模型反事實 PFX 描述性位移差及樣本內現象學參數化摘要（報告圖 7、圖 8） |
+| **環境模擬** | `data/processed/exp2_environment_scan.csv` | 基準模型（$\eta_{\text{eff}} = 1$）代表性高海拔低密度與順風（$-y$）、逆風（$+y$）、側風（$+x$）純物理偏移表（報告圖 9、表 7） |
 | **報告核心圖表** | `figures/fig1`–`fig4`, `fig6`–`fig8`, `fig_drag_comparison.png`, `fig_sweeper_ssw_comparison.png` | 對應書面報告圖 2 ～ 圖 10 之全部 9 張 300 DPI PNG（圖 1 為 LaTeX TikZ 向量圖） |
 | **動態展示 GIF** | `figures/fig_drag_animation.gif`、`figures/fig_sweeper_ssw_animation.gif` | 有／無空氣阻力與捕手視角 Sweeper 現象學模擬器輸出之飛行動畫 |
 
