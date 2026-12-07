@@ -329,7 +329,7 @@ def run_pair_simulation(
     include_eta1: bool = False,
     env: Environment | None = None,
 ) -> dict[str, dict]:
-    """依互動參數重算兩位投手之「無 SSW」、「有 SSW」及選用「純馬格努斯 (η=1)」軌跡。"""
+    """依互動參數重算兩位投手之「無 SSW」、「有 SSW」及選用「純馬格努斯 (η_eff=1)」軌跡。"""
     if env is None:
         env = Environment(rho=RHO_SUMMER)
 
@@ -1012,7 +1012,7 @@ def launch_interactive_sweeper_ssw_simulator(
     ax_opts.set_title("對照設定", fontsize=9.2, fontweight="bold", pad=4)
     check_opts = CheckButtons(
         ax_opts,
-        ["對齊共同放球點", "顯示純馬格努斯 (η=1)"],
+        ["對齊共同放球點", "顯示純馬格努斯 (η_eff=1)"],
         [state["align_release"], state["include_eta1"]],
         label_props={"fontsize": [8.9]},
     )
@@ -1040,7 +1040,7 @@ def launch_interactive_sweeper_ssw_simulator(
     def _on_check_change(lbl: str):
         if lbl == "對齊共同放球點":
             state["align_release"] = not state["align_release"]
-        elif lbl == "顯示純馬格努斯 (η=1)":
+        elif lbl == "顯示純馬格努斯 (η_eff=1)":
             state["include_eta1"] = not state["include_eta1"]
         _recompute(reset_frame=True)
 

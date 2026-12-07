@@ -164,7 +164,7 @@ def build_summary_row(label: str, pitcher: str, pitch_type: str, sim: dict) -> d
 
 
 def load_eta_map(csv_path: Path | None = None) -> dict[tuple[str, str], float]:
-    """預設回傳空字典（互動模擬器開啟旋轉時統一採用基準模型 η = 1.0）。"""
+    """預設回傳空字典（互動模擬器開啟旋轉時統一採用基準模型 η_eff = 1.0）。"""
     return {}
 
 

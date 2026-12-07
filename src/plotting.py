@@ -224,7 +224,7 @@ def plot_fig4_sweeper_comparison(sw_df: pd.DataFrame, df: pd.DataFrame | None = 
     setup_matplotlib()
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.4), gridspec_kw={"width_ratios": [1.25, 1.0]})
 
-    # 左圖 (a)：二階段物理拆解路徑 (η=1 -> η_opt -> 實測)
+    # 左圖 (a)：二階段物理拆解路徑 (η_eff=1 -> η_opt -> 實測)
     palette = {"ohtani": "#D95F02", "teng": "#1B9E77"}
     markers = {"ohtani": "o", "teng": "s"}
 
@@ -252,7 +252,7 @@ def plot_fig4_sweeper_comparison(sw_df: pd.DataFrame, df: pd.DataFrame | None = 
         ax1.scatter(xr, zr, s=140, marker=m, color=c, edgecolor="k", lw=1.5, zorder=5,
                     label=f"{name} ({r['spin_rpm']:.0f} rpm, {r['spin_axis_deg']:.1f}°)")
 
-        # 階段 1 箭頭：Gyro Spin 修正 (η=1 -> η_opt)
+        # 階段 1 箭頭：模型等效旋轉縮放 (η_eff=1 -> η_opt)
         ax1.annotate("", xy=(x2, z2), xytext=(x1, z1),
                      arrowprops=dict(arrowstyle="->", color=c, ls="--", lw=1.8, shrinkA=6, shrinkB=6))
         # 階段 2 箭頭：SSW 額外位移 (η_opt -> 實測)
@@ -317,7 +317,7 @@ def plot_fig4_sweeper_comparison(sw_df: pd.DataFrame, df: pd.DataFrame | None = 
 
 
 def plot_fig6_environment(env_df: pd.DataFrame):
-    """圖 6：基準模型（η=1）純物理環境敏感度模擬（代表性高海拔低密度與 10 m/s 強風）。"""
+    """圖 6：基準模型（η_eff=1）純物理環境敏感度模擬（代表性高海拔低密度與 10 m/s 強風）。"""
     setup_matplotlib()
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.2))
 

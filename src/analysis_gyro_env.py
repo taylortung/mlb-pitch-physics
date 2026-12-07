@@ -103,7 +103,7 @@ def simulate_dataframe(df: pd.DataFrame, env: Environment | None = None, efficie
 
 
 def baseline_errors(df: pd.DataFrame, env: Environment | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """基準驗證（η=1）：排除 COL 主場，逐球模擬並回傳本壘板中央進壘點摘要誤差表與逐球結果。"""
+    """基準驗證（η_eff=1）：排除 COL 主場，逐球模擬並回傳本壘板中央進壘點摘要誤差表與逐球結果。"""
     clean_df = df[df["home_team"] != "COL"].reset_index(drop=True)
     sim_df = simulate_dataframe(clean_df, env=env, efficiency=1.0)
     sim_df["err_plate_dist_cm"] = np.hypot(sim_df["err_plate_x_cm"], sim_df["err_plate_z_cm"])
@@ -202,7 +202,7 @@ def sweeper_comparison(df: pd.DataFrame, env: Environment | None = None) -> pd.D
 
 
 def environment_scan(rep_pitches: dict[str, pd.Series]) -> pd.DataFrame:
-    """基準模型（η=1）純物理環境敏感度掃描：比較高海拔低密度情境與順、逆、側風之本壘偏移。"""
+    """基準模型（η_eff=1）純物理環境敏感度掃描：比較高海拔低密度情境與順、逆、側風之本壘偏移。"""
     scenarios = [
         ("海平面標準 (1.225)", Environment(rho=RHO_STANDARD)),
         ("海平面夏季 (1.170)", Environment(rho=RHO_SUMMER)),

@@ -47,7 +47,7 @@ def main():
     plot_fig3_yamamoto_3d(df)
     print("已輸出：figures/fig2_statcast_overview.png、figures/fig3_yamamoto_3d_trajectories.png")
 
-    # 3. 基準模型（η=1）本壘板中央進壘點誤差驗證（報告表 5）
+    # 3. 基準模型（η_eff=1）本壘板中央進壘點誤差驗證（報告表 5）
     print("正在執行基準逐球模擬（排除 COL）...")
     summary_df, _ = baseline_errors(df)
     summary_df.to_csv(PROCESSED_DIR / "table1_baseline_errors.csv", index=False, lineterminator="\n")
@@ -70,11 +70,11 @@ def main():
     sw_df = sweeper_comparison(df)
     sw_df.to_csv(PROCESSED_DIR / "exp1_sweeper_comparison.csv", index=False, lineterminator="\n")
     plot_fig4_sweeper_comparison(sw_df, df=df)
-    print("\n=== 大谷 vs. 鄧愷威 Sweeper 模型反事實與實測 PFX 位移殘差對照 ===")
+    print("\n=== 大谷 vs. 鄧愷威 Sweeper 模型反事實與實測描述性 PFX 位移差對照 ===")
     print(sw_df.to_string(index=False))
     print("已輸出：figures/fig4_sweeper_comparison.png")
 
-    # 6. 純物理環境干擾敏感度模擬（基準模型 η=1，報告圖 9、表 7）
+    # 6. 純物理環境干擾敏感度模擬（基準模型 η_eff=1，報告圖 9、表 7）
     rep_pitches = {
         "山本 FF": representative_pitch(df, "yamamoto", "FF"),
         "山本 CU": representative_pitch(df, "yamamoto", "CU"),
@@ -84,7 +84,7 @@ def main():
     env_df = environment_scan(rep_pitches)
     env_df.to_csv(PROCESSED_DIR / "exp2_environment_scan.csv", index=False, lineterminator="\n")
     plot_fig6_environment(env_df)
-    print("\n=== 純物理環境干擾模擬摘要（基準模型 η=1） ===")
+    print("\n=== 純物理環境干擾模擬摘要（基準模型 η_eff=1） ===")
     print(
         env_df[
             env_df["scenario"].isin(["Coors Field (1.010)", "順風 10 m/s", "逆風 10 m/s", "側風(+x) 10 m/s"])
