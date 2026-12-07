@@ -6,7 +6,7 @@
 - **Overleaf 上傳包**：[`docs/report/overleaf_upload.zip`](docs/report/overleaf_upload.zip)
 - **專題規劃書（2026 最終定案口徑）**：[`docs/專題規劃書.md`](docs/專題規劃書.md)
 
-## 研究內容（與書面報告 100% 對應）
+## 研究內容（對應書面報告核心章節）
 
 - **數值驗證（Verification A 與 3D 收斂）**：手寫 Explicit Euler 與 RK4，搭配具 `[0, dt]` 區間保護（bracketed）與殘差驗收（$|y - y_{\text{plate}}| < 10^{-10}\ \text{m}$）之 Newton–Raphson 本壘板中央（$y_{\text{plate}} = 8.5/12\ \text{ft} \approx 0.2159\ \text{m}$）終止求根；於無阻力無旋轉拋體解析解驗證（誤差 `2.532e-15 m`）與完整 3D 四縫線速球步長收斂測試（Euler 斜率 `1.000`、RK4 斜率 `4.009`、$\Delta t = 10^{-3}\ \text{s}$ 誤差 `2.04e-14 m`）中達雙精度浮點誤差量級（僅驗證數值積分器對指定 ODE 的求解表現，不代表真實投球物理模型誤差或 Statcast 量測誤差）
 - **基準進壘點驗證（$\eta_{\text{eff}} = 1$）**：以 7,789 顆 2026 非高海拔例行賽投球，於本壘板中央主指標 `(plate_x, plate_z)` 評估 MAE 與 RMSE（附 `game_pk` 場次層級 1,000 次 Cluster Bootstrap 95% CI，最大單側偏離幅度 `0.43–4.62 cm`；$\eta_{\text{eff}} = 1$ 代表模型不額外縮放有效旋轉向量，不代表真實 Gyro 比例為零）
