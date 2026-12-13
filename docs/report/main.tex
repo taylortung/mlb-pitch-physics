@@ -813,9 +813,9 @@
 % ============================================================================
 \clearpage
 {\raggedright\small
-\begin{spacing}{1.12}
+\begin{spacing}{1.08}
 \begin{thebibliography}{9}
-\setlength{\itemsep}{1.5pt}
+\setlength{\itemsep}{0.5pt}
 \addcontentsline{toc}{section}{參考文獻}
 
 \bibitem{nathan2008}
@@ -852,18 +852,32 @@ MLB Advanced Media, ``Statcast Search CSV Documentation,'' Baseball Savant, \url
 % ============================================================================
 % 附錄 A：開源程式碼與精簡重現說明（半頁精簡版）
 % ============================================================================
-\vspace{0.4em}
+\vspace{-0.2em}
 \appendix
 \section{開源程式碼與精簡重現說明}
 
 {\small
 本研究完整 Python 程式碼、資料清洗流程、分析輸出表、300 DPI 圖表與兩套即時互動模擬器皆開源託管於 GitHub：\url{https://github.com/taylortung/mlb-pitch-physics}。專案根目錄同時提供主要相依清單（\texttt{requirements.txt}）與精確版本鎖定檔（\texttt{requirements-lock.txt}，記錄實際執行之 Python 3.14.7、Windows 11 環境與所有間接依賴；核心套件為 NumPy 2.5.5、pandas 3.1.2、SciPy 1.18.1、Matplotlib 3.11.2），完整檔案結構詳見 \texttt{README.md}。於虛擬環境安裝鎖定依賴後，執行下列指令即可重現本報告全部表格與圖表：
 }
-\begin{lstlisting}
+\begin{lstlisting}[aboveskip=3pt,belowskip=3pt]
 pip install -r requirements-lock.txt                  # Install exact locked environment
 python main.py                                        # Reproduce core tables and report figures
 python run_drag_comparison.py --no-gif --no-show      # Reproduce Fig. 5 & Table 6
 python run_sweeper_ssw_sim.py --no-gif --no-show      # Reproduce Fig. 8 (catcher-view Sweeper)
 \end{lstlisting}
+
+\begin{tcolorbox}[colback=LightTint,colframe=BorderGray,boxrule=0.8pt,arc=3pt,left=8pt,right=8pt,top=4pt,bottom=4pt,before skip=4pt,after skip=0pt]
+\noindent
+\begin{minipage}[c]{0.80\linewidth}
+  {\setstretch{1.15}\footnotesize
+  {\sffamily\bfseries\small\color{NavyPrimary} 線上互動式 3D 物理模擬器（瀏覽器即時演算版）}\\[2pt]
+  掃描右側 QR Code 或開啟：\url{https://taylortung.github.io/mlb-pitch-physics/}\\
+  內建 RK4 數值積分（$\Delta t = 10^{-3}\ \mathrm{s}$）與本壘求根，可即時操作「二次方空氣阻力雙重效應」與「Sweeper 捕手 $1{:}1$ 針孔透視」兩套模擬，自由調整 $C_d$、$\rho$ 與 $\etaeff$ 等參數。}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.18\linewidth}
+  \centering
+  \includegraphics[width=2.05cm]{fig_web_sim_qrcode.png}
+\end{minipage}
+\end{tcolorbox}
 
 \end{document}

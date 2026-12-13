@@ -1,0 +1,2618 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MLB Pitch Physics｜3D 空氣動力學互動模擬器（2026 ABS 口徑）</title>
+  <style>
+    :root {
+      --bg-page: #FAF9F6;
+      --bg-card: #FFFFFF;
+      --bg-subtle: #F3F1EC;
+      --navy: #1B365D;
+      --navy-light: #2B4C7E;
+      --navy-tint: #EEF2F7;
+      --seam-red: #B22222;
+      --seam-red-tint: #FBEAEA;
+      --ohtani-orange: #C85A17;
+      --teng-teal: #147A5E;
+      --text-main: #1F242D;
+      --text-muted: #556070;
+      --border: #DEDBD2;
+      --border-strong: #C5C0B4;
+      --shadow-sm: 0 1px 3px rgba(27, 54, 93, 0.06);
+      --radius: 8px;
+      --font-sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Header */
+    .app-header {
+      background: var(--bg-card);
+      border-bottom: 2px solid var(--navy);
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand-block {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--seam-red);
+    }
+
+    .brand-title {
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--navy);
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Tab Navigation */
+    .tab-bar {
+      display: flex;
+      gap: 8px;
+      background: var(--bg-subtle);
+      padding: 4px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tab-btn:hover {
+      color: var(--navy);
+      background: rgba(255, 255, 255, 0.7);
+    }
+
+    .tab-btn.active {
+      background: var(--navy);
+      color: #FFFFFF;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .tab-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(27, 54, 93, 0.12);
+    }
+
+    .tab-btn.active .tab-badge {
+      background: rgba(255, 255, 255, 0.2);
+      color: #FFFFFF;
+    }
+
+    /* Main Container */
+    .main-wrap {
+      max-width: 1420px;
+      margin: 0 auto;
+      padding: 14px 20px 24px;
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    /* Workspace Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.95fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1020px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Card */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #FCFBF9;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--navy);
+    }
+
+    .card-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    /* Canvas Wrapper */
+    .canvas-stage {
+      position: relative;
+      background: #FFFFFF;
+      width: 100%;
+    }
+
+    .canvas-stage.drag-stage {
+      height: 410px;
+    }
+
+    .canvas-stage.sweeper-stage {
+      height: 500px;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Transport Bar */
+    .transport-bar {
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      background: #FCFBF9;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-group {
+      display: inline-flex;
+      gap: 4px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: #FFFFFF;
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .btn:hover {
+      border-color: var(--navy);
+      color: var(--navy);
+      background: var(--navy-tint);
+    }
+
+    .btn.primary {
+      background: var(--navy);
+      border-color: var(--navy);
+      color: #FFFFFF;
+    }
+
+    .btn.primary:hover {
+      background: var(--navy-light);
+    }
+
+    .btn.active-opt {
+      background: var(--navy);
+      border-color: var(--navy);
+      color: #FFFFFF;
+    }
+
+    .btn.subtle {
+      font-size: 11.5px;
+      padding: 4px 8px;
+      background: var(--bg-subtle);
+    }
+
+    .btn.danger-outline {
+      border-color: #D8A2A2;
+      color: var(--seam-red);
+      background: #FFFFFF;
+    }
+
+    .btn.danger-outline:hover {
+      background: var(--seam-red-tint);
+      border-color: var(--seam-red);
+    }
+
+    .scrubber-wrap {
+      flex: 1 1 180px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 160px;
+    }
+
+    .scrubber-label {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      min-width: 78px;
+      text-align: right;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 3px;
+      background: #DCD8CE;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--navy);
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--navy);
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+      cursor: pointer;
+    }
+
+    /* HUD Grid */
+    .hud-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 760px) {
+      .hud-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .hud-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--navy);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .hud-card.accent-red {
+      border-top-color: var(--seam-red);
+    }
+
+    .hud-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+
+    .hud-value {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--navy);
+      line-height: 1.25;
+    }
+
+    .hud-card.accent-red .hud-value {
+      color: var(--seam-red);
+    }
+
+    .hud-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Control Panel */
+    .control-body {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .ctrl-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-bottom: 11px;
+      border-bottom: 1px solid #ECE9E2;
+    }
+
+    .ctrl-section:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .ctrl-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--navy);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .pitch-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .pitch-pill {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: #FCFBF9;
+      border-radius: 6px;
+      padding: 6px 8px;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      font-family: var(--font-sans);
+    }
+
+    .pitch-pill:hover {
+      border-color: var(--navy);
+      background: var(--navy-tint);
+    }
+
+    .pitch-pill.active {
+      border-color: var(--navy);
+      background: var(--navy);
+      color: #FFFFFF;
+    }
+
+    .pitch-pill-name {
+      font-size: 12px;
+      font-weight: 700;
+      display: block;
+    }
+
+    .pitch-pill-meta {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    .pitch-pill.active .pitch-pill-meta {
+      color: rgba(255, 255, 255, 0.82);
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12px;
+    }
+
+    .slider-val {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--navy);
+    }
+
+    .quick-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 2px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-subtle);
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    .toggle-info {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .toggle-info strong {
+      font-size: 12.5px;
+      color: var(--navy);
+    }
+
+    .toggle-info span {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 40px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .switch-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #C4C0B5;
+      transition: 0.2s;
+      border-radius: 22px;
+    }
+
+    .switch-slider:before {
+      position: absolute;
+      content: "";
+      height: 16px;
+      width: 16px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: 0.2s;
+      border-radius: 50%;
+    }
+
+    .switch input:checked + .switch-slider {
+      background-color: var(--navy);
+    }
+
+    .switch input:checked + .switch-slider:before {
+      transform: translateX(18px);
+    }
+
+    /* Sweeper Data Summary Table */
+    .sw-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+      margin-top: 4px;
+    }
+
+    .sw-table th,
+    .sw-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #ECE9E2;
+      text-align: left;
+    }
+
+    .sw-table th {
+      font-weight: 700;
+      color: var(--navy);
+      background: #F8F7F3;
+      font-size: 11px;
+    }
+
+    .sw-table td.num,
+    .sw-table th.num {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+
+    .dot.ohtani { background: var(--ohtani-orange); }
+    .dot.teng { background: var(--teng-teal); border-radius: 2px; }
+
+    /* Scientific Red-Line Notice */
+    .redline-box {
+      margin-top: 16px;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--seam-red);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .redline-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--seam-red);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .solver-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--navy);
+      background: var(--navy-tint);
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+
+    .redline-list {
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 18px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 820px) {
+      .redline-list {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .redline-list li {
+      position: relative;
+      padding-left: 14px;
+    }
+
+    .redline-list li::before {
+      content: "▪";
+      position: absolute;
+      left: 0;
+      color: var(--seam-red);
+      font-weight: 700;
+    }
+
+    .redline-list strong {
+      color: var(--text-main);
+    }
+
+    .segmented {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .segmented .btn {
+      flex: 1 1 auto;
+      text-align: center;
+      font-size: 11.5px;
+      padding: 5px 8px;
+    }
+
+    .pitch-specs-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      background: var(--bg-subtle);
+      padding: 6px 10px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+    }
+
+    .pitch-specs-strip strong {
+      color: var(--navy);
+      font-family: var(--font-mono);
+    }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand-block">
+      <span class="brand-kicker">NCHU General Physics · 2026 Statcast ABS Plate Center</span>
+      <h1 class="brand-title">MLB 變化球 3D 空氣動力學數值模擬實驗室</h1>
+      <span class="brand-sub">捕手視角右手笛卡兒座標 · 四階 Runge–Kutta（dt = 0.001 s）+ 區間保護 Newton–Raphson 本壘求根（y_plate = 0.2159 m）</span>
+    </div>
+    <nav class="tab-bar" role="tablist">
+      <button class="tab-btn active" id="tabBtnDrag" role="tab" aria-selected="true" onclick="switchTab('drag')">
+        <span class="tab-badge">TAB 1</span>二次方空氣阻力雙重效應
+      </button>
+      <button class="tab-btn" id="tabBtnSweeper" role="tab" aria-selected="false" onclick="switchTab('sweeper')">
+        <span class="tab-badge">TAB 2</span>Sweeper 捕手 1:1 透視模擬
+      </button>
+    </nav>
+  </header>
+
+  <main class="main-wrap">
+    <!-- ==================== TAB 1: DRAG COMPARISON ==================== -->
+    <section id="panelDrag" class="tab-panel active">
+      <div class="workspace">
+        <!-- Left: Canvas + Transport + HUD -->
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title" id="dragChartTitle">側面軌跡對比：無空氣阻力（虛線）vs. 有空氣阻力（實線）</div>
+                <div class="card-meta" id="dragChartSubtitle">山本由伸 CU｜純阻力情境（關閉馬格努斯力，對應報告表 6）</div>
+              </div>
+              <div class="card-meta tabular" id="dragResidualReadout">求根殘差 |y - y_plate| &lt; 1e-13 m</div>
+            </div>
+            <div class="canvas-stage drag-stage">
+              <canvas id="dragCanvas"></canvas>
+            </div>
+            <div class="transport-bar">
+              <div class="btn-group">
+                <button class="btn primary" id="dragPlayBtn">暫停</button>
+                <button class="btn" id="dragReplayBtn">重播</button>
+              </div>
+              <div class="btn-group" id="dragSpeedGroup">
+                <button class="btn subtle" data-speed="0.1">0.1x</button>
+                <button class="btn subtle active-opt" data-speed="0.25">0.25x</button>
+                <button class="btn subtle" data-speed="0.5">0.5x</button>
+                <button class="btn subtle" data-speed="1.0">1.0x</button>
+              </div>
+              <div class="scrubber-wrap">
+                <input type="range" id="dragScrubber" min="0" max="1000" value="1000" />
+                <span class="scrubber-label tabular" id="dragTimeLabel">0.0 ms</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live HUD Cards -->
+          <div class="hud-grid">
+            <div class="hud-card">
+              <div class="hud-label">進壘末速比較（無阻 → 有阻）</div>
+              <div class="hud-value tabular" id="hudDragSpeed">—</div>
+              <div class="hud-sub tabular" id="hudDragSpeedSub">末速衰減 —</div>
+            </div>
+            <div class="hud-card accent-red">
+              <div class="hud-label">本壘末端動能差 ΔE_k</div>
+              <div class="hud-value tabular" id="hudDragEk">—</div>
+              <div class="hud-sub tabular" id="hudDragEkSub">能量損失 —</div>
+            </div>
+            <div class="hud-card">
+              <div class="hud-label">飛行時間延遲 Δt</div>
+              <div class="hud-value tabular" id="hudDragDt">—</div>
+              <div class="hud-sub tabular" id="hudDragDtSub">無阻 — / 有阻 —</div>
+            </div>
+            <div class="hud-card accent-red">
+              <div class="hud-label">本壘淨高度差 Δz</div>
+              <div class="hud-value tabular" id="hudDragDz">—</div>
+              <div class="hud-sub tabular" id="hudDragDzSub">無阻 — / 有阻 —</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Controls -->
+        <aside class="card">
+          <div class="card-header">
+            <span class="card-title">物理參數與代表球控制台</span>
+            <button class="btn subtle" id="dragResetAllBtn">重置基準參數</button>
+          </div>
+          <div class="control-body">
+            <div class="ctrl-section">
+              <div class="ctrl-title">
+                <span>2026 實戰中位數代表球（8 球種）</span>
+              </div>
+              <div class="pitch-grid" id="dragPitchGrid"></div>
+              <div class="pitch-specs-strip" id="dragPitchSpecs"></div>
+            </div>
+
+            <div class="ctrl-section">
+              <div class="slider-row">
+                <div class="slider-head">
+                  <span>空氣阻力係數 <strong>C<sub>d</sub></strong></span>
+                  <span class="slider-val" id="cdValLabel">0.346</span>
+                </div>
+                <input type="range" id="cdSlider" min="0" max="0.50" step="0.002" value="0.346" />
+                <div class="quick-row">
+                  <button class="btn subtle" onclick="setDragCd(0.000)">真空 0.000</button>
+                  <button class="btn subtle" onclick="setDragCd(0.312)">50ft 代理中位 0.312</button>
+                  <button class="btn subtle" onclick="setDragCd(0.346)">模型基準 0.346</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="ctrl-section">
+              <div class="slider-row">
+                <div class="slider-head">
+                  <span>空氣密度 <strong>ρ (kg/m³)</strong></span>
+                  <span class="slider-val" id="rhoValLabel">1.170</span>
+                </div>
+                <input type="range" id="rhoSlider" min="0.85" max="1.35" step="0.005" value="1.17" />
+                <div class="quick-row">
+                  <button class="btn subtle" onclick="setDragRho(1.010)">高海拔 Coors 1.01</button>
+                  <button class="btn subtle" onclick="setDragRho(1.170)">夏季海平面基準 1.17</button>
+                  <button class="btn subtle" onclick="setDragRho(1.225)">標準海平面 1.225</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="ctrl-section">
+              <div class="toggle-row">
+                <div class="toggle-info">
+                  <strong>馬格努斯力（Magnus Force）</strong>
+                  <span id="magnusDesc">關閉：純阻力對照（對應報告表 6；C_d=0 時為理想拋體）</span>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="magnusToggle" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: SWEEPER CATCHER 1:1 ==================== -->
+    <section id="panelSweeper" class="tab-panel">
+      <div class="workspace">
+        <!-- Left: 1:1 Perspective Canvas + Transport + Live Metrics Table -->
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">捕手視角 1:1 針孔透視模擬：純馬格努斯（虛線）vs. 現象學校準（實線）</div>
+                <div class="card-meta">眼位 (y_eye = -2.20 m, z_eye = 0.85 m) 投影至本壘中央 y_plate = 0.2159 m · 好球帶 43.2 × 61.0 cm 嚴格 1:1 比例</div>
+              </div>
+              <div class="card-meta tabular" id="swResidualReadout">RK4 殘差 &lt; 1e-13 m</div>
+            </div>
+            <div class="canvas-stage sweeper-stage">
+              <canvas id="sweeperCanvas"></canvas>
+            </div>
+            <div class="transport-bar">
+              <div class="btn-group">
+                <button class="btn primary" id="swPlayBtn">暫停</button>
+                <button class="btn" id="swReplayBtn">重播</button>
+              </div>
+              <div class="btn-group" id="swSpeedGroup">
+                <button class="btn subtle" data-speed="0.1">0.1x</button>
+                <button class="btn subtle active-opt" data-speed="0.25">0.25x</button>
+                <button class="btn subtle" data-speed="0.5">0.5x</button>
+                <button class="btn subtle" data-speed="1.0">1.0x</button>
+              </div>
+              <div class="scrubber-wrap">
+                <input type="range" id="swScrubber" min="0" max="1000" value="1000" />
+                <span class="scrubber-label tabular" id="swProgressLabel">100.0%</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sweeper Live Comparison Table -->
+          <div class="card" style="margin-top: 12px;">
+            <div class="card-header">
+              <span class="card-title">即時進壘座標與描述性 PFX 位移差面板（本壘中央 y = 0.2159 m）</span>
+              <span class="card-meta">單位：cm（+x 朝一壘，+z 向上）</span>
+            </div>
+            <div style="overflow-x: auto;">
+              <table class="sw-table">
+                <thead>
+                  <tr>
+                    <th>投手 / 球種（2026 非 COL）</th>
+                    <th class="num">η_eff</th>
+                    <th class="num">純馬格努斯進壘 (x, z)</th>
+                    <th class="num">現象學校準進壘 (x, z)</th>
+                    <th class="num">描述性水平差 Δx</th>
+                    <th class="num">描述性垂直差 Δz</th>
+                    <th class="num">描述性總位移差</th>
+                  </tr>
+                </thead>
+                <tbody id="swTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Sweeper Controls -->
+        <aside class="card">
+          <div class="card-header">
+            <span class="card-title">Sweeper 透視與現象學參數</span>
+            <button class="btn danger-outline" id="swResetCalBtn" style="font-size:11.5px; padding:4px 8px;">重置為論文實測校準值</button>
+          </div>
+          <div class="control-body">
+            <div class="ctrl-section">
+              <div class="ctrl-title"><span>對照投手顯示模式</span></div>
+              <div class="segmented" id="swCompareGroup">
+                <button class="btn active-opt" data-mode="both">兩人同場對比</button>
+                <button class="btn" data-mode="ohtani">僅大谷翔平 ST</button>
+                <button class="btn" data-mode="teng">僅鄧愷威 ST</button>
+              </div>
+            </div>
+
+            <div class="ctrl-section">
+              <div class="ctrl-title"><span>軌跡圖層疊加模式</span></div>
+              <div class="segmented" id="swLayerGroup">
+                <button class="btn active-opt" data-layer="both">同步疊加＋落差箭頭</button>
+                <button class="btn" data-layer="magnus">僅純馬格努斯</button>
+                <button class="btn" data-layer="phenom">僅現象學校準</button>
+              </div>
+            </div>
+
+            <div class="ctrl-section">
+              <div class="ctrl-title">
+                <span>參數調整對象</span>
+                <span class="card-meta" id="swEditTargetHint">同步作用於所選投手</span>
+              </div>
+              <div class="segmented" id="swTargetGroup">
+                <button class="btn active-opt" data-target="ohtani"><span class="dot ohtani"></span>大谷翔平 ST</button>
+                <button class="btn" data-target="teng"><span class="dot teng"></span>鄧愷威 ST</button>
+              </div>
+              <div class="pitch-specs-strip" id="swTargetSpecs"></div>
+            </div>
+
+            <div class="ctrl-section">
+              <div class="slider-row">
+                <div class="slider-head">
+                  <span>等效旋轉縮放 <strong>η<sub>eff</sub></strong></span>
+                  <span class="slider-val" id="swEtaVal">30.4%</span>
+                </div>
+                <input type="range" id="swEtaSlider" min="0" max="100" step="0.2" value="30.4" />
+                <div class="quick-row">
+                  <button class="btn subtle" id="swEtaCalBtn">論文校準值</button>
+                  <button class="btn subtle" id="swEta100Btn">拉回基準 100%（觀察誤差）</button>
+                  <button class="btn subtle" id="swEta0Btn">無旋轉 0%</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="ctrl-section">
+              <div class="slider-row">
+                <div class="slider-head">
+                  <span>現象學水平非馬格努斯係數 <strong>C<sub>SSW,x</sub></strong></span>
+                  <span class="slider-val" id="swCsswXVal">+0.034</span>
+                </div>
+                <input type="range" id="swCsswXSlider" min="-0.10" max="0.20" step="0.001" value="0.034" />
+              </div>
+
+              <div class="slider-row" style="margin-top: 8px;">
+                <div class="slider-head">
+                  <span>現象學垂直非馬格努斯係數 <strong>C<sub>SSW,z</sub></strong></span>
+                  <span class="slider-val" id="swCsswZVal">+0.098</span>
+                </div>
+                <input type="range" id="swCsswZSlider" min="-0.10" max="0.25" step="0.001" value="0.098" />
+              </div>
+              <div class="quick-row" style="margin-top: 4px;">
+                <button class="btn subtle" id="swZeroSswBtn">歸零（退回純馬格努斯）</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== SCIENTIFIC RED-LINE FOOTER ==================== -->
+    <section class="redline-box" aria-label="科學口徑與模型邊界聲明">
+      <div class="redline-title">
+        <span>科學方法論與模型解釋邊界（專題口徑紅線）</span>
+        <span class="solver-badge" id="globalVerifyBadge">驗證 A 解析解檢核中…</span>
+      </div>
+      <ul class="redline-list">
+        <li><strong>η<sub>eff</sub> 定義邊界：</strong>η<sub>eff</sub> 係模型等效旋轉縮放參數（η<sub>eff</sub> = 1 代表不額外縮放有效旋轉向量），<strong>不等同</strong>真實直接量測之螺旋自轉（Gyro）比例；本模擬採二維光學轉軸近似（明確設 ω<sub>y</sub> = 0）。</li>
+        <li><strong>描述性 PFX 位移差口徑：</strong>Sweeper 之垂直與總位移差屬於<strong>「描述性 PFX 位移差」</strong>；Statcast 官方 PFX 與模型反事實 PFX 採用不同追蹤與參考軌跡定義，不可直接稱為嚴格模型預測殘差，亦不可直接換算為額外升力。</li>
+        <li><strong>SSW 候選機制定位：</strong><strong>縫線尾流效應（SSW）僅列為候選物理機制</strong>；公開資料缺少逐球縫線初始相位、完整 3D 角速度（ω<sub>y</sub>）與逐場風場，畫布中之實線修正軌跡屬樣本內現象學參數對照，非第一原理 CFD 計算。</li>
+        <li><strong>數值精度與物理誤差區分：</strong>RK4（Δt = 10<sup>-3</sup> s）搭配區間保護求根可達雙精度浮點誤差量級（~10<sup>-14</sup>–10<sup>-15</sup> m），僅代表對「指定 ODE 方程組」的求解正確性，<strong>不代表</strong>真實 MLB 投球物理模型誤差達同等量級。</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    "use strict";
+
+    /* =========================================================================
+       1. PHYSICAL CONSTANTS & 3D AERODYNAMIC RK4 ENGINE (SI UNITS)
+       ========================================================================= */
+    const PHYS = {
+      m: 0.145,                       // kg (nominal baseball mass)
+      r: 0.0369,                      // m (nominal baseball radius)
+      A: Math.PI * 0.0369 * 0.0369,   // m^2 (~4.2776e-3)
+      g: 9.81,                        // m/s^2 (-z)
+      rhoDefault: 1.17,               // kg/m^3 (summer sea-level baseline)
+      rhoCoors: 1.01,                 // kg/m^3 (high-altitude representative)
+      cdDefault: 0.346,               // dimensionless drag baseline
+      yPlate: (8.5 / 12) * 0.3048,    // 0.2159 m (2026 ABS home plate center)
+      dt: 0.001,                      // s (RK4 fixed step)
+      yEye: -2.20,                    // m (catcher eye y)
+      zEye: 0.85                      // m (catcher eye z)
+    };
+
+    /**
+     * Computes 6D state derivative dY/dt = [vx, vy, vz, ax, ay, az]
+     * Catcher-view right-handed Cartesian: +x 1st base, +y mound, +z up.
+     * Spin axis mapping in x-z plane (omega_y = 0):
+     *   omega_eff = eta_eff * omega_total * (cos(phi), 0, sin(phi))
+     *   phi = 180 deg => pure backspin => omega_eff = (-w, 0, 0) => F_L along +z
+     */
+    function computeDerivative(state, p) {
+      const vx = state[3], vy = state[4], vz = state[5];
+      const vrx = vx - (p.windX || 0);
+      const vry = vy - (p.windY || 0);
+      const vrz = vz - (p.windZ || 0);
+      const vRel = Math.hypot(vrx, vry, vrz);
+
+      let ax = 0.0;
+      let ay = 0.0;
+      let az = -PHYS.g;
+
+      if (vRel > 1e-12) {
+        const qOverM = (0.5 * p.rho * PHYS.A * vRel * vRel) / PHYS.m;
+
+        // 1. Quadratic aerodynamic drag: F_D = -0.5 * rho * A * Cd * |v_rel| * v_rel
+        if (p.Cd > 0) {
+          const dragAcc = qOverM * p.Cd / vRel;
+          ax -= dragAcc * vrx;
+          ay -= dragAcc * vry;
+          az -= dragAcc * vrz;
+        }
+
+        // 2. Magnus force with UIUC empirical closure: C_L(S) = 1 / (2.32 + 0.4 / S)
+        if (p.magnusOn && p.omegaTotal > 0 && p.etaEff > 0) {
+          const wEff = p.etaEff * p.omegaTotal;
+          const wx = wEff * p.cosPhi;
+          const wz = wEff * p.sinPhi; // wy = 0 explicitly
+
+          const vhx = vrx / vRel;
+          const vhy = vry / vRel;
+          const vhz = vrz / vRel;
+
+          // Cross product: omega_eff x v_hat_rel
+          const cx = -wz * vhy;
+          const cy = wz * vhx - wx * vhz;
+          const cz = wx * vhy;
+          const omegaPerp = Math.hypot(cx, cy, cz);
+
+          if (omegaPerp > 1e-12) {
+            const S = (PHYS.r * omegaPerp) / vRel;
+            const CL = 1.0 / (2.32 + 0.4 / S);
+            const magAcc = qOverM * CL;
+            ax += magAcc * (cx / omegaPerp);
+            ay += magAcc * (cy / omegaPerp);
+            az += magAcc * (cz / omegaPerp);
+          }
+        }
+
+        // 3. Phenomenological non-Magnus (SSW candidate) aerodynamic force
+        if (p.cSswX) ax += qOverM * p.cSswX;
+        if (p.cSswZ) az += qOverM * p.cSswZ;
+      }
+
+      return [vx, vy, vz, ax, ay, az];
+    }
+
+    /** Single Classical 4th-Order Runge-Kutta step */
+    function rk4Step(y, dt, p) {
+      const k1 = computeDerivative(y, p);
+      const y2 = [
+        y[0] + 0.5 * dt * k1[0], y[1] + 0.5 * dt * k1[1], y[2] + 0.5 * dt * k1[2],
+        y[3] + 0.5 * dt * k1[3], y[4] + 0.5 * dt * k1[4], y[5] + 0.5 * dt * k1[5]
+      ];
+      const k2 = computeDerivative(y2, p);
+      const y3 = [
+        y[0] + 0.5 * dt * k2[0], y[1] + 0.5 * dt * k2[1], y[2] + 0.5 * dt * k2[2],
+        y[3] + 0.5 * dt * k2[3], y[4] + 0.5 * dt * k2[4], y[5] + 0.5 * dt * k2[5]
+      ];
+      const k3 = computeDerivative(y3, p);
+      const y4 = [
+        y[0] + dt * k3[0], y[1] + dt * k3[1], y[2] + dt * k3[2],
+        y[3] + dt * k3[3], y[4] + dt * k3[4], y[5] + dt * k3[5]
+      ];
+      const k4 = computeDerivative(y4, p);
+
+      const dt6 = dt / 6.0;
+      return [
+        y[0] + dt6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]),
+        y[1] + dt6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]),
+        y[2] + dt6 * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]),
+        y[3] + dt6 * (k1[3] + 2 * k2[3] + 2 * k3[3] + k4[3]),
+        y[4] + dt6 * (k1[4] + 2 * k2[4] + 2 * k3[4] + k4[4]),
+        y[5] + dt6 * (k1[5] + 2 * k2[5] + 2 * k3[5] + k4[5])
+      ];
+    }
+
+    /**
+     * Full 3D RK4 integration until y_plate = 0.2159 m with
+     * Bracketed Safeguarded Newton-Raphson root finding (|y - y_plate| < 1e-10 m).
+     */
+    function simulateTrajectory(initState, options) {
+      const phiRad = ((options.spinAxisDeg || 0) * Math.PI) / 180.0;
+      const params = {
+        rho: options.rho ?? PHYS.rhoDefault,
+        Cd: options.Cd ?? PHYS.cdDefault,
+        magnusOn: Boolean(options.magnusOn),
+        omegaTotal: ((options.rpm || 0) * 2.0 * Math.PI) / 60.0,
+        etaEff: options.etaEff ?? 1.0,
+        cosPhi: Math.cos(phiRad),
+        sinPhi: Math.sin(phiRad),
+        cSswX: options.cSswX || 0.0,
+        cSswZ: options.cSswZ || 0.0,
+        windX: options.windX || 0.0,
+        windY: options.windY || 0.0,
+        windZ: options.windZ || 0.0
+      };
+
+      const dt = options.dt || PHYS.dt;
+      const yTarget = options.yTarget ?? PHYS.yPlate;
+      const storeStride = options.storeStride || 2; // store every 2 ms for smooth rendering
+
+      let curr = initState.slice();
+      let t = 0.0;
+      const points = [{ t: 0, x: curr[0], y: curr[1], z: curr[2], vx: curr[3], vy: curr[4], vz: curr[5] }];
+
+      let residual = NaN;
+      let newtonIters = 0;
+      let reached = false;
+      const maxSteps = 2500;
+
+      for (let step = 0; step < maxSteps; step++) {
+        const next = rk4Step(curr, dt, params);
+
+        if (curr[1] >= yTarget && next[1] <= yTarget) {
+          // Bracketed Safeguarded Newton-Raphson on [0, dt]
+          let lo = 0.0;
+          let hi = dt;
+          let tau = dt * (curr[1] - yTarget) / (curr[1] - next[1]);
+          if (!(tau > lo && tau < hi)) tau = 0.5 * (lo + hi);
+
+          let finalState = next;
+          for (let iter = 1; iter <= 30; iter++) {
+            newtonIters = iter;
+            finalState = rk4Step(curr, tau, params);
+            const fVal = finalState[1] - yTarget;
+            residual = Math.abs(fVal);
+            if (residual < 1e-13) break;
+
+            if (fVal > 0) lo = tau;
+            else hi = tau;
+
+            const vyCurr = finalState[4];
+            let cand = Math.abs(vyCurr) > 1e-9 ? tau - fVal / vyCurr : 0.5 * (lo + hi);
+            if (!(cand > lo && cand < hi)) {
+              cand = 0.5 * (lo + hi);
+            }
+            tau = cand;
+          }
+
+          t += tau;
+          curr = finalState;
+          points.push({ t, x: curr[0], y: curr[1], z: curr[2], vx: curr[3], vy: curr[4], vz: curr[5] });
+          reached = true;
+          break;
+        }
+
+        curr = next;
+        t += dt;
+        if ((step + 1) % storeStride === 0) {
+          points.push({ t, x: curr[0], y: curr[1], z: curr[2], vx: curr[3], vy: curr[4], vz: curr[5] });
+        }
+        if (curr[2] < -1.0) break; // ground safety
+      }
+
+      const v0 = Math.hypot(initState[3], initState[4], initState[5]);
+      const vEnd = Math.hypot(curr[3], curr[4], curr[5]);
+      const ekEnd = 0.5 * PHYS.m * vEnd * vEnd;
+
+      return {
+        points,
+        reached,
+        tEnd: t,
+        end: { x: curr[0], y: curr[1], z: curr[2], vx: curr[3], vy: curr[4], vz: curr[5] },
+        v0,
+        vEnd,
+        ekEnd,
+        residual,
+        newtonIters
+      };
+    }
+
+    /** Linear interpolation along stored RK4 trajectory points for smooth animation */
+    function sampleTrajectoryAtTime(traj, tQuery) {
+      const pts = traj.points;
+      if (tQuery <= 0) return pts[0];
+      if (tQuery >= traj.tEnd) return pts[pts.length - 1];
+
+      let lo = 0, hi = pts.length - 1;
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (pts[mid].t <= tQuery) lo = mid;
+        else hi = mid;
+      }
+      const p0 = pts[lo], p1 = pts[hi];
+      const frac = (tQuery - p0.t) / Math.max(p1.t - p0.t, 1e-12);
+      return {
+        t: tQuery,
+        x: p0.x + frac * (p1.x - p0.x),
+        y: p0.y + frac * (p1.y - p0.y),
+        z: p0.z + frac * (p1.z - p0.z),
+        vx: p0.vx + frac * (p1.vx - p0.vx),
+        vy: p0.vy + frac * (p1.vy - p0.vy),
+        vz: p0.vz + frac * (p1.vz - p0.vz)
+      };
+    }
+
+    /** Verification A: Drag-free, spin-free analytic projectile check on startup */
+    function runVerificationA() {
+      const init = [-0.55, 16.45, 1.80, 1.25, -42.50, -0.80];
+      const sim = simulateTrajectory(init, { Cd: 0, magnusOn: false });
+      const tExact = (init[1] - PHYS.yPlate) / (-init[4]);
+      const xExact = init[0] + init[3] * tExact;
+      const zExact = init[2] + init[5] * tExact - 0.5 * PHYS.g * tExact * tExact;
+      const posErr = Math.hypot(sim.end.x - xExact, sim.end.y - PHYS.yPlate, sim.end.z - zExact);
+      return { posErr, residual: sim.residual };
+    }
+
+    /* =========================================================================
+       2. REPRESENTATIVE 2026 PITCH PRESETS (CALIBRATED TO REPORT TABLE 6 & FIG 8)
+       ========================================================================= */
+    const DRAG_PITCHES = [
+      {
+        id: "yamamoto_cu",
+        name: "山本由伸 CU",
+        pitcher: "山本由伸",
+        type: "CU 曲球",
+        v0: 34.39,
+        vNoDragTarget: 34.54,
+        y0: 16.46,
+        x0: -0.58,
+        z0: 1.695,
+        rpm: 2780,
+        spinAxis: 35.0,
+        color: "#1B5E99",
+        note: "慢速曲球：飛行延遲 +23.6 ms、淨下墜 -7.40 cm"
+      },
+      {
+        id: "yamamoto_ff",
+        name: "山本由伸 FF",
+        pitcher: "山本由伸",
+        type: "FF 四縫線",
+        v0: 42.95,
+        vNoDragTarget: 43.21,
+        y0: 16.50,
+        x0: -0.58,
+        z0: 1.66,
+        rpm: 2260,
+        spinAxis: 208.0,
+        color: "#A82424",
+        note: "高效率後旋四縫線（2,260 rpm）"
+      },
+      {
+        id: "ohtani_ff",
+        name: "大谷翔平 FF",
+        pitcher: "大谷翔平",
+        type: "FF 四縫線",
+        v0: 43.83,
+        vNoDragTarget: 44.11,
+        y0: 16.49,
+        x0: -0.70,
+        z0: 1.74,
+        rpm: 2420,
+        spinAxis: 202.0,
+        color: "#B63A1E",
+        note: "高速四縫線：末端動能差 24.67 J（17.5%）"
+      },
+      {
+        id: "ohtani_st",
+        name: "大谷翔平 ST",
+        pitcher: "大谷翔平",
+        type: "ST Sweeper",
+        v0: 38.07,
+        vNoDragTarget: 38.35,
+        y0: 16.48,
+        x0: -0.72,
+        z0: 1.70,
+        rpm: 2728,
+        spinAxis: 66.5,
+        color: "#C85A17",
+        note: "高轉速 Sweeper（2,728 rpm, 轉軸 66.5°）"
+      },
+      {
+        id: "teng_ff",
+        name: "鄧愷威 FF",
+        pitcher: "鄧愷威",
+        type: "FF 四縫線",
+        v0: 41.66,
+        vNoDragTarget: 41.93,
+        y0: 16.57,
+        x0: -0.68,
+        z0: 1.70,
+        rpm: 2320,
+        spinAxis: 216.0,
+        color: "#2B6A7A",
+        note: "四縫線速球：末端動能差 17.6%"
+      },
+      {
+        id: "teng_st",
+        name: "鄧愷威 ST",
+        pitcher: "鄧愷威",
+        type: "ST Sweeper",
+        v0: 37.63,
+        vNoDragTarget: 37.86,
+        y0: 16.56,
+        x0: -0.70,
+        z0: 1.67,
+        rpm: 2732,
+        spinAxis: 57.6,
+        color: "#147A5E",
+        note: "高轉速 Sweeper（2,732 rpm, 轉軸 57.6°）"
+      },
+      {
+        id: "misior_ff",
+        name: "Misiorowski FF",
+        pitcher: "J. Misiorowski",
+        type: "FF 極速火球",
+        v0: 44.91,
+        vNoDragTarget: 45.13,
+        y0: 16.18,
+        x0: -0.62,
+        z0: 1.59,
+        rpm: 2540,
+        spinAxis: 215.0,
+        color: "#8F1D2C",
+        note: "極端火球：最大絕對動能差 25.46 J（17.2%）"
+      },
+      {
+        id: "misior_sl",
+        name: "Misiorowski SL",
+        pitcher: "J. Misiorowski",
+        type: "SL 高速滑球",
+        v0: 41.12,
+        vNoDragTarget: 41.33,
+        y0: 16.18,
+        x0: -0.62,
+        z0: 1.60,
+        rpm: 2650,
+        spinAxis: 112.0,
+        color: "#7A5B14",
+        note: "高速滑球：末速 41.3 → 37.6 m/s"
+      }
+    ];
+
+    /**
+     * Derives exact (vx0, vy0, vz0) for each Tab 1 pitch so that |v0| matches Table 6
+     * and the drag-free vertical drop matches energy conservation (v_nd^2 - v0^2) / (2g).
+     */
+    function initializeDragPitches() {
+      for (const p of DRAG_PITCHES) {
+        const zDropNoDrag = (p.vNoDragTarget * p.vNoDragTarget - p.v0 * p.v0) / (2.0 * PHYS.g);
+        const zEndTarget = p.z0 - zDropNoDrag;
+        const dx = 0.0 - p.x0;
+        const dy = p.y0 - PHYS.yPlate;
+
+        // Solve initial velocity components iteratively (exact in 4 iterations)
+        let vz0 = 0.0;
+        let vx0 = 0.0;
+        let vy0 = -p.v0;
+        for (let i = 0; i < 6; i++) {
+          const tEst = dy / (-vy0);
+          vx0 = dx / tEst;
+          vz0 = (zEndTarget - p.z0 + 0.5 * PHYS.g * tEst * tEst) / tEst;
+          const rem = p.v0 * p.v0 - vx0 * vx0 - vz0 * vz0;
+          vy0 = -Math.sqrt(Math.max(rem, 1.0));
+        }
+        p.initState = [p.x0, p.y0, p.z0, vx0, vy0, vz0];
+      }
+    }
+
+    /**
+     * Sweeper presets (Tab 2): Ohtani ST (N=393) & Teng ST (N=439).
+     * Startup damped-Newton calibration aligns:
+     *   (a) initial velocity so pure Magnus (eta_eff_cal, C_SSW=0) crosses Fig 8 plate coords
+     *   (b) default C_SSW_x / C_SSW_z so phenomenological RK4 crosses Fig 8 calibrated coords
+     * Once calibrated, every trajectory and slider adjustment runs pure live 3D RK4.
+     */
+    const SWEEPER_PITCHERS = {
+      ohtani: {
+        id: "ohtani",
+        name: "大谷翔平 ST",
+        nSamples: 393,
+        v0: 38.07,
+        rpm: 2728,
+        spinAxis: 66.5,
+        calEta: 0.304,
+        x0: -0.72,
+        y0: 16.48,
+        z0: 1.70,
+        targetPurePlateCm: { x: 1.7, z: 43.1 },
+        targetCalPlateCm: { x: 9.55, z: 65.63 }, // Δx=+7.85, Δz=+22.53, total=23.85 cm
+        color: "#C85A17",
+        shape: "circle",
+        calCsswX: 0.034,
+        calCsswZ: 0.098,
+        curEta: 0.304,
+        curCsswX: 0.034,
+        curCsswZ: 0.098,
+        initState: null
+      },
+      teng: {
+        id: "teng",
+        name: "鄧愷威 ST",
+        nSamples: 439,
+        v0: 37.63,
+        rpm: 2732,
+        spinAxis: 57.6,
+        calEta: 0.298,
+        x0: -0.70,
+        y0: 16.56,
+        z0: 1.67,
+        targetPurePlateCm: { x: 6.5, z: 51.7 },
+        targetCalPlateCm: { x: 16.85, z: 72.15 }, // Δx=+10.35, Δz=+20.45, total=22.92 cm
+        color: "#147A5E",
+        shape: "square",
+        calCsswX: 0.045,
+        calCsswZ: 0.089,
+        curEta: 0.298,
+        curCsswX: 0.045,
+        curCsswZ: 0.089,
+        initState: null
+      }
+    };
+
+    function initializeSweeperPitchers() {
+      for (const key of ["ohtani", "teng"]) {
+        const sw = SWEEPER_PITCHERS[key];
+        const targetPureX = sw.targetPurePlateCm.x / 100.0;
+        const targetPureZ = sw.targetPurePlateCm.z / 100.0;
+
+        // Step A: Find exact (vx0, vz0) with |v| = sw.v0 so Pure Magnus hits Fig 8 pure endpoint
+        let vx0 = 0.9;
+        let vz0 = -0.2;
+        for (let iter = 0; iter < 8; iter++) {
+          const vy0 = -Math.sqrt(sw.v0 * sw.v0 - vx0 * vx0 - vz0 * vz0);
+          const sim = simulateTrajectory([sw.x0, sw.y0, sw.z0, vx0, vy0, vz0], {
+            rho: PHYS.rhoDefault,
+            Cd: PHYS.cdDefault,
+            magnusOn: true,
+            rpm: sw.rpm,
+            spinAxisDeg: sw.spinAxis,
+            etaEff: sw.calEta,
+            storeStride: 10
+          });
+          const ex = targetPureX - sim.end.x;
+          const ez = targetPureZ - sim.end.z;
+          if (Math.hypot(ex, ez) < 1e-6) break;
+          vx0 += (ex / sim.tEnd) * 1.05;
+          vz0 += (ez / sim.tEnd) * 1.05;
+        }
+        const vy0Final = -Math.sqrt(sw.v0 * sw.v0 - vx0 * vx0 - vz0 * vz0);
+        sw.initState = [sw.x0, sw.y0, sw.z0, vx0, vy0Final, vz0];
+
+        // Step B: Damped Newton alignment for phenomenological (C_SSW_x, C_SSW_z)
+        const targetCalX = sw.targetCalPlateCm.x / 100.0;
+        const targetCalZ = sw.targetCalPlateCm.z / 100.0;
+        let cx = sw.calCsswX;
+        let cz = sw.calCsswZ;
+        for (let iter = 0; iter < 8; iter++) {
+          const sim = simulateTrajectory(sw.initState, {
+            rho: PHYS.rhoDefault,
+            Cd: PHYS.cdDefault,
+            magnusOn: true,
+            rpm: sw.rpm,
+            spinAxisDeg: sw.spinAxis,
+            etaEff: sw.calEta,
+            cSswX: cx,
+            cSswZ: cz,
+            storeStride: 10
+          });
+          const ex = targetCalX - sim.end.x;
+          const ez = targetCalZ - sim.end.z;
+          if (Math.hypot(ex, ez) < 1e-6) break;
+          // Sensitivity d(plate)/d(C_SSW) ≈ 0.5 * (0.5*rho*A*v_avg^2/m) * t^2 ≈ 2.25 m
+          cx += ex / 2.28;
+          cz += ez / 2.28;
+        }
+        sw.calCsswX = Number(cx.toFixed(4));
+        sw.calCsswZ = Number(cz.toFixed(4));
+        sw.curCsswX = sw.calCsswX;
+        sw.curCsswZ = sw.calCsswZ;
+        sw.curEta = sw.calEta;
+      }
+    }
+
+    /* =========================================================================
+       3. APPLICATION STATE
+       ========================================================================= */
+    const state = {
+      activeTab: "drag",
+      drag: {
+        pitchId: "yamamoto_cu",
+        Cd: PHYS.cdDefault,
+        rho: PHYS.rhoDefault,
+        magnusOn: false,
+        playing: true,
+        speed: 0.25,
+        simTime: 0,
+        trajNoDrag: null,
+        trajDrag: null
+      },
+      sweeper: {
+        compareMode: "both",   // 'both' | 'ohtani' | 'teng'
+        layerMode: "both",     // 'both' | 'magnus' | 'phenom'
+        editTarget: "ohtani",  // 'ohtani' | 'teng'
+        playing: true,
+        speed: 0.25,
+        progress: 0,           // 0..1
+        results: {
+          ohtani: { magnus: null, phenom: null },
+          teng: { magnus: null, phenom: null }
+        }
+      }
+    };
+
+    /* =========================================================================
+       4. TAB 1 SIMULATION & RENDERING (SIDE-VIEW DRAG COMPARISON)
+       ========================================================================= */
+    function getActiveDragPitch() {
+      return DRAG_PITCHES.find(p => p.id === state.drag.pitchId) || DRAG_PITCHES[0];
+    }
+
+    function recomputeDrag(resetPlayback = false) {
+      const pitch = getActiveDragPitch();
+      const baseOpts = {
+        rho: state.drag.rho,
+        magnusOn: state.drag.magnusOn,
+        rpm: pitch.rpm,
+        spinAxisDeg: pitch.spinAxis,
+        etaEff: 1.0,
+        storeStride: 2
+      };
+
+      state.drag.trajNoDrag = simulateTrajectory(pitch.initState, { ...baseOpts, Cd: 0.0 });
+      state.drag.trajDrag = simulateTrajectory(pitch.initState, { ...baseOpts, Cd: state.drag.Cd });
+
+      const tMax = Math.max(state.drag.trajNoDrag.tEnd, state.drag.trajDrag.tEnd);
+      if (resetPlayback) {
+        state.drag.simTime = 0;
+        state.drag.playing = true;
+      } else if (state.drag.simTime > tMax || !state.drag.playing) {
+        state.drag.simTime = tMax;
+      }
+
+      updateDragUI();
+      drawDragCanvas();
+    }
+
+    function updateDragUI() {
+      const pitch = getActiveDragPitch();
+      const nd = state.drag.trajNoDrag;
+      const dr = state.drag.trajDrag;
+      if (!nd || !dr) return;
+
+      // Titles & Specs
+      const modeText = state.drag.magnusOn
+        ? `含馬格努斯力（${pitch.rpm} rpm, 轉軸 ${pitch.spinAxis.toFixed(1)}°, η_eff = 100%）`
+        : "純阻力情境（關閉馬格努斯力，對應報告表 6）";
+      document.getElementById("dragChartSubtitle").textContent = `${pitch.name}（${pitch.type}）｜${modeText}`;
+      document.getElementById("dragPitchSpecs").innerHTML =
+        `<span>初速 <strong>${pitch.v0.toFixed(2)} m/s</strong> (${(pitch.v0 * 2.23694).toFixed(1)} mph)</span>` +
+        `<span>放球 y<sub>0</sub>=<strong>${pitch.y0.toFixed(2)} m</strong></span>` +
+        `<span>轉速 <strong>${pitch.rpm} rpm</strong></span>` +
+        `<span>轉軸 <strong>${pitch.spinAxis.toFixed(1)}°</strong></span>`;
+
+      const maxRes = Math.max(nd.residual, dr.residual);
+      document.getElementById("dragResidualReadout").textContent =
+        `求根殘差 |y - y_plate| = ${maxRes.toExponential(2)} m`;
+
+      // HUD Cards
+      const speedLossPct = nd.vEnd > 0 ? ((nd.vEnd - dr.vEnd) / nd.vEnd) * 100 : 0;
+      const dEk = nd.ekEnd - dr.ekEnd;
+      const dEkPct = nd.ekEnd > 0 ? (dEk / nd.ekEnd) * 100 : 0;
+      const dTms = (dr.tEnd - nd.tEnd) * 1000;
+      const dZcm = (dr.end.z - nd.end.z) * 100;
+
+      document.getElementById("hudDragSpeed").textContent =
+        `${nd.vEnd.toFixed(2)} → ${dr.vEnd.toFixed(2)} m/s`;
+      document.getElementById("hudDragSpeedSub").textContent =
+        `末速衰減 -${speedLossPct.toFixed(1)}%（初速 ${pitch.v0.toFixed(2)} m/s）`;
+
+      document.getElementById("hudDragEk").textContent =
+        `${dEk.toFixed(2)} J (${dEkPct.toFixed(1)}%)`;
+      document.getElementById("hudDragEkSub").textContent =
+        `無阻 ${nd.ekEnd.toFixed(1)} J → 有阻 ${dr.ekEnd.toFixed(1)} J`;
+
+      document.getElementById("hudDragDt").textContent =
+        `${dTms >= 0 ? "+" : ""}${dTms.toFixed(1)} ms`;
+      document.getElementById("hudDragDtSub").textContent =
+        `無阻 ${(nd.tEnd * 1000).toFixed(1)} ms / 有阻 ${(dr.tEnd * 1000).toFixed(1)} ms`;
+
+      document.getElementById("hudDragDz").textContent =
+        `${dZcm >= 0 ? "+" : ""}${dZcm.toFixed(2)} cm`;
+      document.getElementById("hudDragDzSub").textContent =
+        `無阻 ${(nd.end.z * 100).toFixed(1)} cm / 有阻 ${(dr.end.z * 100).toFixed(1)} cm`;
+
+      // Transport controls
+      document.getElementById("dragPlayBtn").textContent = state.drag.playing ? "暫停" : "播放";
+      const tMax = Math.max(nd.tEnd, dr.tEnd);
+      const frac = tMax > 0 ? Math.min(1, state.drag.simTime / tMax) : 1;
+      document.getElementById("dragScrubber").value = Math.round(frac * 1000);
+      document.getElementById("dragTimeLabel").textContent =
+        `${(state.drag.simTime * 1000).toFixed(1)} / ${(tMax * 1000).toFixed(1)} ms`;
+
+      // Sliders text
+      document.getElementById("cdValLabel").textContent = state.drag.Cd.toFixed(3);
+      document.getElementById("cdSlider").value = state.drag.Cd;
+      document.getElementById("rhoValLabel").textContent = state.drag.rho.toFixed(3);
+      document.getElementById("rhoSlider").value = state.drag.rho;
+      document.getElementById("magnusToggle").checked = state.drag.magnusOn;
+      document.getElementById("magnusDesc").textContent = state.drag.magnusOn
+        ? "已開啟：完整 3D（重力 + 阻力 + 馬格努斯力，η_eff = 1）"
+        : "關閉：純阻力對照（對應報告表 6；C_d=0 時為理想拋體）";
+    }
+
+    function setupCanvasHiDPI(canvas) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(300, Math.floor(rect.width));
+      const h = Math.max(260, Math.floor(rect.height));
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w, h };
+    }
+
+    function drawDragCanvas() {
+      const canvas = document.getElementById("dragCanvas");
+      const { ctx, w, h } = setupCanvasHiDPI(canvas);
+      const nd = state.drag.trajNoDrag;
+      const dr = state.drag.trajDrag;
+      const pitch = getActiveDragPitch();
+      if (!nd || !dr) return;
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, w, h);
+
+      const pad = { left: 56, right: 34, top: 26, bottom: 44 };
+      const plotW = w - pad.left - pad.right;
+      const plotH = h - pad.top - pad.bottom;
+
+      // Dynamic z range with clean bounds (cm)
+      let zMinCm = 20, zMaxCm = 200;
+      for (const pt of nd.points) {
+        zMinCm = Math.min(zMinCm, pt.z * 100 - 15);
+        zMaxCm = Math.max(zMaxCm, pt.z * 100 + 18);
+      }
+      for (const pt of dr.points) {
+        zMinCm = Math.min(zMinCm, pt.z * 100 - 15);
+        zMaxCm = Math.max(zMaxCm, pt.z * 100 + 18);
+      }
+      zMinCm = Math.floor(Math.min(20, zMinCm) / 20) * 20;
+      zMaxCm = Math.ceil(Math.max(195, zMaxCm) / 20) * 20;
+
+      const yMinM = 0.0;
+      const yMaxM = 17.2;
+
+      // Map y (17.2 m on left -> 0 m on right) and z (cm)
+      const toX = (yM) => pad.left + ((yMaxM - yM) / (yMaxM - yMinM)) * plotW;
+      const toY = (zCm) => pad.top + ((zMaxCm - zCm) / (zMaxCm - zMinCm)) * plotH;
+
+      // Grid lines
+      ctx.strokeStyle = "#ECE9E2";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let ym = 0; ym <= 16; ym += 2) {
+        const gx = toX(ym);
+        ctx.moveTo(gx, pad.top);
+        ctx.lineTo(gx, pad.top + plotH);
+      }
+      for (let zc = zMinCm; zc <= zMaxCm; zc += 20) {
+        const gy = toY(zc);
+        ctx.moveTo(pad.left, gy);
+        ctx.lineTo(pad.left + plotW, gy);
+      }
+      ctx.stroke();
+
+      // Home plate center vertical plane (y = 0.2159 m) & strike zone vertical bar (46..107 cm)
+      const plateX = toX(PHYS.yPlate);
+      ctx.strokeStyle = "#1B365D";
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(plateX, pad.top);
+      ctx.lineTo(plateX, pad.top + plotH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Strike zone vertical band at y_plate
+      ctx.fillStyle = "rgba(27, 54, 93, 0.10)";
+      const szTopY = toY(107);
+      const szBotY = toY(46);
+      ctx.fillRect(plateX - 5, szTopY, 10, szBotY - szTopY);
+      ctx.strokeStyle = "rgba(27, 54, 93, 0.45)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(plateX - 5, szTopY, 10, szBotY - szTopY);
+
+      ctx.fillStyle = "#556070";
+      ctx.font = "10.5px " + getComputedStyle(document.body).fontFamily;
+      ctx.textAlign = "right";
+      ctx.fillText("本壘中央 y=0.22 m", plateX - 8, pad.top + 13);
+      ctx.fillText("好球帶高度", plateX - 8, szTopY + 11);
+
+      // Axes border
+      ctx.strokeStyle = "#9BA3AE";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+
+      // Axis ticks & labels
+      ctx.fillStyle = "#3E4652";
+      ctx.font = "11px " + getComputedStyle(document.body).getPropertyValue("--font-mono");
+      ctx.textAlign = "center";
+      for (let ym = 16; ym >= 0; ym -= 2) {
+        ctx.fillText(ym.toString(), toX(ym), pad.top + plotH + 16);
+      }
+      ctx.textAlign = "right";
+      for (let zc = zMinCm; zc <= zMaxCm; zc += 20) {
+        ctx.fillText(zc.toString(), pad.left - 8, toY(zc) + 4);
+      }
+
+      ctx.fillStyle = "#1B365D";
+      ctx.font = "600 12px " + getComputedStyle(document.body).fontFamily;
+      ctx.textAlign = "center";
+      ctx.fillText("距本壘距離 y（m，左：投手放球 → 右：本壘板中央）", pad.left + plotW / 2, h - 10);
+
+      ctx.save();
+      ctx.translate(16, pad.top + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText("離地垂直高度 z（cm）", 0, 0);
+      ctx.restore();
+
+      const tNow = state.drag.simTime;
+
+      // Full faint preview paths
+      const drawPath = (traj, strokeStyle, lineWidth, dashed, maxTime) => {
+        ctx.save();
+        ctx.strokeStyle = strokeStyle;
+        ctx.lineWidth = lineWidth;
+        if (dashed) ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        let started = false;
+        for (const pt of traj.points) {
+          if (maxTime !== null && pt.t > maxTime) break;
+          const px = toX(pt.y);
+          const py = toY(pt.z * 100);
+          if (!started) { ctx.moveTo(px, py); started = true; }
+          else ctx.lineTo(px, py);
+        }
+        if (maxTime !== null) {
+          const cur = sampleTrajectoryAtTime(traj, maxTime);
+          ctx.lineTo(toX(cur.y), toY(cur.z * 100));
+        }
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // Faint full reference ghost
+      drawPath(nd, "rgba(27, 54, 93, 0.20)", 1.5, true, null);
+      drawPath(dr, "rgba(178, 34, 34, 0.20)", 1.8, false, null);
+
+      // Active traced trajectories up to tNow
+      drawPath(nd, "#1B365D", 2.2, true, tNow);
+      drawPath(dr, "#B22222", 2.8, false, tNow);
+
+      // Motion afterimages (5 trailing markers every 28 ms)
+      for (let i = 1; i <= 5; i++) {
+        const tg = tNow - i * 0.028;
+        if (tg < 0) continue;
+        const alpha = (6 - i) * 0.075;
+        if (tg <= nd.tEnd) {
+          const pNd = sampleTrajectoryAtTime(nd, tg);
+          ctx.beginPath();
+          ctx.arc(toX(pNd.y), toY(pNd.z * 100), 4.2, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(27, 54, 93, ${alpha})`;
+          ctx.fill();
+        }
+        if (tg <= dr.tEnd) {
+          const pDr = sampleTrajectoryAtTime(dr, tg);
+          ctx.beginPath();
+          ctx.arc(toX(pDr.y), toY(pDr.z * 100), 4.8, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(178, 34, 34, ${alpha})`;
+          ctx.fill();
+        }
+      }
+
+      // Release star
+      const relX = toX(pitch.y0);
+      const relY = toY(pitch.z0 * 100);
+      ctx.fillStyle = "#1B365D";
+      ctx.beginPath();
+      ctx.arc(relX, relY, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Current flying balls
+      const curNd = sampleTrajectoryAtTime(nd, tNow);
+      const curDr = sampleTrajectoryAtTime(dr, tNow);
+      const ndPx = toX(curNd.y), ndPy = toY(curNd.z * 100);
+      const drPx = toX(curDr.y), drPy = toY(curDr.z * 100);
+
+      // No-drag ball (hollow navy ring)
+      ctx.beginPath();
+      ctx.arc(ndPx, ndPy, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fill();
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = "#1B365D";
+      ctx.stroke();
+
+      // Drag ball (solid seam-red ball)
+      ctx.beginPath();
+      ctx.arc(drPx, drPy, 7, 0, Math.PI * 2);
+      ctx.fillStyle = "#B22222";
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.stroke();
+
+      // Live speed callout box (top-left inside plot)
+      const vCurNd = Math.hypot(curNd.vx, curNd.vy, curNd.vz);
+      const vCurDr = Math.hypot(curDr.vx, curDr.vy, curDr.vz);
+      const boxX = pad.left + 12;
+      const boxY = pad.top + 10;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.93)";
+      ctx.strokeStyle = "#DEDBD2";
+      ctx.lineWidth = 1;
+      ctx.fillRect(boxX, boxY, 266, 56);
+      ctx.strokeRect(boxX, boxY, 266, 56);
+
+      ctx.font = "600 11.5px " + getComputedStyle(document.body).fontFamily;
+      ctx.textAlign = "left";
+      // Legend row 1
+      ctx.strokeStyle = "#1B365D";
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      ctx.moveTo(boxX + 10, boxY + 19);
+      ctx.lineTo(boxX + 34, boxY + 19);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#1B365D";
+      ctx.fillText(`無阻力 (C_d=0)  即時速率 ${vCurNd.toFixed(2)} m/s`, boxX + 42, boxY + 23);
+
+      // Legend row 2
+      ctx.strokeStyle = "#B22222";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(boxX + 10, boxY + 41);
+      ctx.lineTo(boxX + 34, boxY + 41);
+      ctx.stroke();
+      ctx.fillStyle = "#B22222";
+      ctx.fillText(`有阻力 (C_d=${state.drag.Cd.toFixed(3)})  即時速率 ${vCurDr.toFixed(2)} m/s`, boxX + 42, boxY + 45);
+
+      // Plate arrival gap annotation when drag ball arrives (or close to end)
+      if (tNow >= nd.tEnd * 0.96) {
+        const yEndNd = toY(nd.end.z * 100);
+        const yEndDr = toY(dr.end.z * 100);
+        const dZcm = (dr.end.z - nd.end.z) * 100;
+        const dTms = (dr.tEnd - nd.tEnd) * 1000;
+
+        // Vertical bracket at right of plate
+        const bx = plateX + 12;
+        ctx.strokeStyle = "#B22222";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(bx - 4, yEndNd);
+        ctx.lineTo(bx, yEndNd);
+        ctx.lineTo(bx, yEndDr);
+        ctx.lineTo(bx - 4, yEndDr);
+        ctx.stroke();
+
+        // Callout pill to the left of plate
+        const midY = 0.5 * (yEndNd + yEndDr);
+        const callW = 162, callH = 38;
+        const cx = plateX - callW - 22;
+        const cy = Math.min(Math.max(midY - callH / 2, pad.top + 74), pad.top + plotH - callH - 8);
+        ctx.fillStyle = "rgba(251, 234, 234, 0.96)";
+        ctx.strokeStyle = "#B22222";
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(cx, cy, callW, callH);
+        ctx.strokeRect(cx, cy, callW, callH);
+
+        ctx.fillStyle = "#8C1919";
+        ctx.font = "700 11.5px " + getComputedStyle(document.body).getPropertyValue("--font-mono");
+        ctx.textAlign = "left";
+        ctx.fillText(`Δz = ${dZcm >= 0 ? "+" : ""}${dZcm.toFixed(2)} cm`, cx + 9, cy + 16);
+        ctx.font = "600 11px " + getComputedStyle(document.body).getPropertyValue("--font-mono");
+        ctx.fillText(`延遲 Δt = ${dTms >= 0 ? "+" : ""}${dTms.toFixed(1)} ms`, cx + 9, cy + 31);
+      }
+    }
+
+    /* =========================================================================
+       5. TAB 2 SIMULATION & 1:1 CATCHER PERSPECTIVE RENDERING (SWEEPER)
+       ========================================================================= */
+    function projectCatcherPerspective(xM, yM, zM) {
+      const denom = Math.max(yM - PHYS.yEye, 0.25);
+      const scale = (PHYS.yPlate - PHYS.yEye) / denom;
+      return {
+        scale,
+        Xcm: scale * xM * 100.0,
+        Zcm: (PHYS.zEye + scale * (zM - PHYS.zEye)) * 100.0
+      };
+    }
+
+    function recomputeSweeper(resetPlayback = false) {
+      let maxRes = 0;
+      for (const key of ["ohtani", "teng"]) {
+        const sw = SWEEPER_PITCHERS[key];
+        const trajMagnus = simulateTrajectory(sw.initState, {
+          rho: PHYS.rhoDefault,
+          Cd: PHYS.cdDefault,
+          magnusOn: true,
+          rpm: sw.rpm,
+          spinAxisDeg: sw.spinAxis,
+          etaEff: sw.curEta,
+          cSswX: 0.0,
+          cSswZ: 0.0,
+          storeStride: 2
+        });
+        const trajPhenom = simulateTrajectory(sw.initState, {
+          rho: PHYS.rhoDefault,
+          Cd: PHYS.cdDefault,
+          magnusOn: true,
+          rpm: sw.rpm,
+          spinAxisDeg: sw.spinAxis,
+          etaEff: sw.curEta,
+          cSswX: sw.curCsswX,
+          cSswZ: sw.curCsswZ,
+          storeStride: 2
+        });
+        state.sweeper.results[key] = { magnus: trajMagnus, phenom: trajPhenom };
+        maxRes = Math.max(maxRes, trajMagnus.residual, trajPhenom.residual);
+      }
+
+      if (resetPlayback) {
+        state.sweeper.progress = 0;
+        state.sweeper.playing = true;
+      }
+
+      document.getElementById("swResidualReadout").textContent =
+        `RK4 求根殘差 = ${maxRes.toExponential(2)} m`;
+
+      updateSweeperUI();
+      drawSweeperCanvas();
+    }
+
+    function getSweeperMaxTime() {
+      const activeKeys = state.sweeper.compareMode === "both" ? ["ohtani", "teng"] : [state.sweeper.compareMode];
+      let tMax = 0.45;
+      for (const k of activeKeys) {
+        const res = state.sweeper.results[k];
+        if (res.magnus) tMax = Math.max(tMax, res.magnus.tEnd, res.phenom.tEnd);
+      }
+      return tMax;
+    }
+
+    function updateSweeperUI() {
+      const target = SWEEPER_PITCHERS[state.sweeper.editTarget];
+      document.getElementById("swTargetSpecs").innerHTML =
+        `<span>樣本 <strong>N=${target.nSamples}</strong></span>` +
+        `<span>初速 <strong>${target.v0.toFixed(2)} m/s</strong></span>` +
+        `<span>轉速 <strong>${target.rpm} rpm</strong></span>` +
+        `<span>轉軸 <strong>${target.spinAxis.toFixed(1)}°</strong></span>`;
+
+      document.getElementById("swEtaVal").textContent = `${(target.curEta * 100).toFixed(1)}%`;
+      document.getElementById("swEtaSlider").value = (target.curEta * 100).toFixed(1);
+      document.getElementById("swEtaCalBtn").textContent = `論文校準 ${(target.calEta * 100).toFixed(1)}%`;
+
+      document.getElementById("swCsswXVal").textContent = `${target.curCsswX >= 0 ? "+" : ""}${target.curCsswX.toFixed(3)}`;
+      document.getElementById("swCsswXSlider").value = target.curCsswX;
+      document.getElementById("swCsswZVal").textContent = `${target.curCsswZ >= 0 ? "+" : ""}${target.curCsswZ.toFixed(3)}`;
+      document.getElementById("swCsswZSlider").value = target.curCsswZ;
+
+      document.getElementById("swPlayBtn").textContent = state.sweeper.playing ? "暫停" : "播放";
+      document.getElementById("swScrubber").value = Math.round(state.sweeper.progress * 1000);
+      document.getElementById("swProgressLabel").textContent = `${(state.sweeper.progress * 100).toFixed(1)}%`;
+
+      // Live Data Table
+      const activeKeys = state.sweeper.compareMode === "both" ? ["ohtani", "teng"] : [state.sweeper.compareMode];
+      const tbody = document.getElementById("swTableBody");
+      tbody.innerHTML = "";
+      for (const k of activeKeys) {
+        const sw = SWEEPER_PITCHERS[k];
+        const mEnd = state.sweeper.results[k].magnus.end;
+        const pEnd = state.sweeper.results[k].phenom.end;
+        const mx = mEnd.x * 100, mz = mEnd.z * 100;
+        const px = pEnd.x * 100, pz = pEnd.z * 100;
+        const dx = px - mx;
+        const dz = pz - mz;
+        const dist = Math.hypot(dx, dz);
+
+        const tr = document.createElement("tr");
+        tr.innerHTML =
+          `<td><span class="dot ${k}"></span><strong>${sw.name}</strong> <span style="color:var(--text-muted)">(N=${sw.nSamples})</span></td>` +
+          `<td class="num">${(sw.curEta * 100).toFixed(1)}%</td>` +
+          `<td class="num">(${mx >= 0 ? "+" : ""}${mx.toFixed(1)}, ${mz.toFixed(1)})</td>` +
+          `<td class="num"><strong>(${px >= 0 ? "+" : ""}${px.toFixed(1)}, ${pz.toFixed(1)})</strong></td>` +
+          `<td class="num">${dx >= 0 ? "+" : ""}${dx.toFixed(2)} cm</td>` +
+          `<td class="num" style="color:var(--seam-red); font-weight:700;">${dz >= 0 ? "+" : ""}${dz.toFixed(2)} cm</td>` +
+          `<td class="num" style="color:var(--navy); font-weight:700;">${dist.toFixed(2)} cm</td>`;
+        tbody.appendChild(tr);
+      }
+    }
+
+    function drawBaseballGlyph(ctx, cx, cy, radiusPx, fillColor, isHollow, shapeType) {
+      ctx.save();
+      const r = Math.max(2.2, radiusPx);
+      if (isHollow) {
+        ctx.beginPath();
+        if (shapeType === "square") {
+          ctx.rect(cx - r, cy - r, r * 2, r * 2);
+        } else {
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.8, r * 0.22);
+        ctx.strokeStyle = fillColor;
+        ctx.stroke();
+      } else {
+        // Real spherical shading when ball approaches catcher
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        const grad = ctx.createRadialGradient(cx - r * 0.28, cy - r * 0.28, r * 0.1, cx, cy, r);
+        grad.addColorStop(0, "#FFFFFF");
+        grad.addColorStop(0.55, "#F6F3EC");
+        grad.addColorStop(1, fillColor);
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.lineWidth = Math.max(1.5, r * 0.14);
+        ctx.strokeStyle = fillColor;
+        ctx.stroke();
+
+        // Subtle seam arcs when ball is large enough
+        if (r >= 6.5) {
+          ctx.strokeStyle = "#B22222";
+          ctx.lineWidth = Math.max(1.0, r * 0.09);
+          ctx.beginPath();
+          ctx.arc(cx - r * 0.72, cy, r * 0.62, -0.75, 0.75);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx + r * 0.72, cy, r * 0.62, Math.PI - 0.75, Math.PI + 0.75);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawArrow(ctx, x1, y1, x2, y2, color) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      if (len < 3) return;
+      const ux = dx / len, uy = dy / len;
+      const head = Math.min(10, len * 0.45);
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2 - ux * head * 0.6, y2 - uy * head * 0.6);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - ux * head - uy * head * 0.45, y2 - uy * head + ux * head * 0.45);
+      ctx.lineTo(x2 - ux * head + uy * head * 0.45, y2 - uy * head - ux * head * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawSweeperCanvas() {
+      const canvas = document.getElementById("sweeperCanvas");
+      const { ctx, w, h } = setupCanvasHiDPI(canvas);
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, w, h);
+
+      // Strict 1:1 cm aspect ratio at home plate center (y_plate = 0.2159 m)
+      const pad = { left: 54, right: 24, top: 24, bottom: 42 };
+      const availW = w - pad.left - pad.right;
+      const availH = h - pad.top - pad.bottom;
+
+      const xSpanCm = 104; // [-52, +52] cm
+      const zMinCm = 18;
+      const zMaxCm = 122;  // 104 cm vertical span
+      const zSpanCm = zMaxCm - zMinCm;
+
+      const pxPerCm = Math.min(availW / xSpanCm, availH / zSpanCm);
+      const plotW = xSpanCm * pxPerCm;
+      const plotH = zSpanCm * pxPerCm;
+      const originLeft = pad.left + (availW - plotW) / 2;
+      const originTop = pad.top + (availH - plotH) / 2;
+
+      const toPxX = (xCm) => originLeft + (xCm + xSpanCm / 2) * pxPerCm;
+      const toPxY = (zCm) => originTop + (zMaxCm - zCm) * pxPerCm;
+
+      // Subtle background grid (every 10 cm)
+      ctx.strokeStyle = "#F0EDE6";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let xc = -50; xc <= 50; xc += 10) {
+        const px = toPxX(xc);
+        ctx.moveTo(px, originTop);
+        ctx.lineTo(px, originTop + plotH);
+      }
+      for (let zc = 20; zc <= 120; zc += 10) {
+        const py = toPxY(zc);
+        ctx.moveTo(originLeft, py);
+        ctx.lineTo(originLeft + plotW, py);
+      }
+      ctx.stroke();
+
+      // Perspective corridor lines (catcher looking toward pitcher's mound)
+      ctx.save();
+      ctx.strokeStyle = "#E1DDD4";
+      ctx.lineWidth = 1;
+      for (const corner of [[-0.216, 0.46], [0.216, 0.46], [-0.216, 1.07], [0.216, 1.07]]) {
+        const pNear = projectCatcherPerspective(corner[0], PHYS.yPlate, corner[1]);
+        const pFar = projectCatcherPerspective(corner[0], 18.44, corner[1]);
+        ctx.beginPath();
+        ctx.moveTo(toPxX(pNear.Xcm), toPxY(pNear.Zcm));
+        ctx.lineTo(toPxX(pFar.Xcm), toPxY(pFar.Zcm));
+        ctx.stroke();
+      }
+
+      // Pitcher's rubber at y = 18.44 m (60.5 ft), width 61 cm, mound height 25.4 cm
+      const rubL = projectCatcherPerspective(-0.305, 18.44, 0.254);
+      const rubR = projectCatcherPerspective(0.305, 18.44, 0.254);
+      ctx.strokeStyle = "#5D6673";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(toPxX(rubL.Xcm), toPxY(rubL.Zcm));
+      ctx.lineTo(toPxX(rubR.Xcm), toPxY(rubR.Zcm));
+      ctx.stroke();
+      ctx.fillStyle = "#6C7684";
+      ctx.font = "10.5px " + getComputedStyle(document.body).fontFamily;
+      ctx.textAlign = "right";
+      ctx.fillText("投手板 (18.44 m)", toPxX(rubL.Xcm) - 6, toPxY(rubL.Zcm) + 4);
+
+      // Ground perspective rails from home plate edges to mound edges
+      for (const sx of [-0.45, 0.45]) {
+        const gNear = projectCatcherPerspective(sx, 2.0, 0.0);
+        const gFar = projectCatcherPerspective(sx, 18.44, 0.0);
+        ctx.strokeStyle = "#E5E2D9";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(toPxX(gNear.Xcm), toPxY(gNear.Zcm));
+        ctx.lineTo(toPxX(gFar.Xcm), toPxY(gFar.Zcm));
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Strike zone box at y_plate (exact 43.2 x 61.0 cm, x in [-21.6, +21.6], z in [46, 107])
+      const szL = toPxX(-21.6), szR = toPxX(21.6);
+      const szT = toPxY(107.0), szB = toPxY(46.0);
+      ctx.fillStyle = "rgba(27, 54, 93, 0.03)";
+      ctx.fillRect(szL, szT, szR - szL, szB - szT);
+
+      // Inner 3x3 strike zone faint divisions
+      ctx.strokeStyle = "rgba(27, 54, 93, 0.12)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 1; i <= 2; i++) {
+        const vx = szL + ((szR - szL) * i) / 3;
+        const hz = szT + ((szB - szT) * i) / 3;
+        ctx.moveTo(vx, szT); ctx.lineTo(vx, szB);
+        ctx.moveTo(szL, hz); ctx.lineTo(szR, hz);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = "#1B365D";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 4]);
+      ctx.strokeRect(szL, szT, szR - szL, szB - szT);
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#1B365D";
+      ctx.font = "700 11.5px " + getComputedStyle(document.body).fontFamily;
+      ctx.textAlign = "center";
+      ctx.fillText("好球帶 (43.2 × 61.0 cm · 1:1 比例)", toPxX(0), szT - 7);
+
+      // Home plate pentagon (43.2 cm wide, visual reference below zone)
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(toPxX(-21.6), toPxY(34));
+      ctx.lineTo(toPxX(21.6), toPxY(34));
+      ctx.lineTo(toPxX(21.6), toPxY(28.5));
+      ctx.lineTo(toPxX(0), toPxY(22));
+      ctx.lineTo(toPxX(-21.6), toPxY(28.5));
+      ctx.closePath();
+      ctx.fillStyle = "#FAF9F6";
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = "#2E3744";
+      ctx.stroke();
+      ctx.fillStyle = "#556070";
+      ctx.font = "10.5px " + getComputedStyle(document.body).fontFamily;
+      ctx.fillText("本壘板 (43.2 cm)", toPxX(0), toPxY(29.2));
+      ctx.restore();
+
+      // Frame & Ticks
+      ctx.strokeStyle = "#9BA3AE";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(originLeft, originTop, plotW, plotH);
+
+      ctx.fillStyle = "#3E4652";
+      ctx.font = "11px " + getComputedStyle(document.body).getPropertyValue("--font-mono");
+      ctx.textAlign = "center";
+      for (let xc = -40; xc <= 40; xc += 20) {
+        ctx.fillText(xc > 0 ? `+${xc}` : `${xc}`, toPxX(xc), originTop + plotH + 15);
+      }
+      ctx.textAlign = "right";
+      for (let zc = 20; zc <= 120; zc += 20) {
+        ctx.fillText(`${zc}`, originLeft - 8, toPxY(zc) + 4);
+      }
+
+      ctx.fillStyle = "#1B365D";
+      ctx.font = "600 11.5px " + getComputedStyle(document.body).fontFamily;
+      ctx.textAlign = "center";
+      ctx.fillText("本壘板水平位置 plate_x（cm，捕手視角 +x 朝一壘）", originLeft + plotW / 2, h - 10);
+
+      ctx.save();
+      ctx.translate(15, originTop + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText("離地高度 plate_z（cm）", 0, 0);
+      ctx.restore();
+
+      // Draw active pitchers' trajectories
+      const activeKeys = state.sweeper.compareMode === "both" ? ["ohtani", "teng"] : [state.sweeper.compareMode];
+      const showMagnus = state.sweeper.layerMode !== "phenom";
+      const showPhenom = state.sweeper.layerMode !== "magnus";
+      const tMax = getSweeperMaxTime();
+      const tNow = state.sweeper.progress * tMax;
+
+      const drawPerspTrail = (traj, color, dashed, lineW) => {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineW;
+        if (dashed) ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        let started = false;
+        for (const pt of traj.points) {
+          if (pt.t > tNow) break;
+          const pr = projectCatcherPerspective(pt.x, pt.y, pt.z);
+          const px = toPxX(pr.Xcm), py = toPxY(pr.Zcm);
+          if (!started) { ctx.moveTo(px, py); started = true; }
+          else ctx.lineTo(px, py);
+        }
+        const cur = sampleTrajectoryAtTime(traj, tNow);
+        const prCur = projectCatcherPerspective(cur.x, cur.y, cur.z);
+        ctx.lineTo(toPxX(prCur.Xcm), toPxY(prCur.Zcm));
+        ctx.stroke();
+        ctx.restore();
+        return { cur, prCur };
+      };
+
+      for (const k of activeKeys) {
+        const sw = SWEEPER_PITCHERS[k];
+        const res = state.sweeper.results[k];
+        if (!res.magnus || !res.phenom) continue;
+
+        // Release point marker
+        const pRel = projectCatcherPerspective(sw.x0, sw.y0, sw.z0);
+        ctx.fillStyle = sw.color;
+        ctx.beginPath();
+        ctx.arc(toPxX(pRel.Xcm), toPxY(pRel.Zcm), 3.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        let mState = null, pState = null;
+
+        if (showMagnus) {
+          mState = drawPerspTrail(res.magnus, sw.color, true, 2.0);
+        }
+        if (showPhenom) {
+          pState = drawPerspTrail(res.phenom, sw.color, false, 3.0);
+        }
+
+        // Terminal difference arrow when both layers active and near/at plate
+        if (showMagnus && showPhenom && state.sweeper.progress >= 0.96) {
+          const pmEnd = projectCatcherPerspective(res.magnus.end.x, res.magnus.end.y, res.magnus.end.z);
+          const ppEnd = projectCatcherPerspective(res.phenom.end.x, res.phenom.end.y, res.phenom.end.z);
+          drawArrow(ctx, toPxX(pmEnd.Xcm), toPxY(pmEnd.Zcm), toPxX(ppEnd.Xcm), toPxY(ppEnd.Zcm), sw.color);
+
+          // Compact delta label near arrow
+          const dx = (res.phenom.end.x - res.magnus.end.x) * 100;
+          const dz = (res.phenom.end.z - res.magnus.end.z) * 100;
+          const dist = Math.hypot(dx, dz);
+          const labelX = k === "ohtani" ? toPxX(-47) : toPxX(24.5);
+          const labelY = k === "ohtani" ? toPxY(66) : toPxY(73);
+          const boxW = 108, boxH = 44;
+
+          ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+          ctx.strokeStyle = sw.color;
+          ctx.lineWidth = 1.3;
+          ctx.fillRect(labelX, labelY - boxH / 2, boxW, boxH);
+          ctx.strokeRect(labelX, labelY - boxH / 2, boxW, boxH);
+
+          ctx.fillStyle = sw.color;
+          ctx.font = "700 10.5px " + getComputedStyle(document.body).fontFamily;
+          ctx.textAlign = "left";
+          ctx.fillText(`${sw.name} 落差`, labelX + 6, labelY - 7);
+          ctx.font = "600 10.5px " + getComputedStyle(document.body).getPropertyValue("--font-mono");
+          ctx.fillText(`Δz ${dz >= 0 ? "+" : ""}${dz.toFixed(1)} | Δx ${dx >= 0 ? "+" : ""}${dx.toFixed(1)}`, labelX + 6, labelY + 7);
+          ctx.fillText(`總距 ${dist.toFixed(1)} cm`, labelX + 6, labelY + 18);
+        }
+
+        // Draw balls with true perspective radius (r = 3.69 cm * scale * pxPerCm)
+        if (showMagnus && mState) {
+          const rPx = mState.prCur.scale * 3.69 * pxPerCm;
+          drawBaseballGlyph(ctx, toPxX(mState.prCur.Xcm), toPxY(mState.prCur.Zcm), rPx, sw.color, true, sw.shape);
+        }
+        if (showPhenom && pState) {
+          const rPx = pState.prCur.scale * 3.69 * pxPerCm;
+          drawBaseballGlyph(ctx, toPxX(pState.prCur.Xcm), toPxY(pState.prCur.Zcm), rPx, sw.color, false, sw.shape);
+        }
+      }
+
+      // Compact Legend (top-right inside plot)
+      const legW = 198, legH = 52;
+      const legX = originLeft + plotW - legW - 8;
+      const legY = originTop + 8;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+      ctx.strokeStyle = "#DEDBD2";
+      ctx.lineWidth = 1;
+      ctx.fillRect(legX, legY, legW, legH);
+      ctx.strokeRect(legX, legY, legW, legH);
+
+      ctx.font = "600 10.5px " + getComputedStyle(document.body).fontFamily;
+      ctx.textAlign = "left";
+      // Dashed
+      ctx.strokeStyle = "#4A5568";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath(); ctx.moveTo(legX + 8, legY + 17); ctx.lineTo(legX + 30, legY + 17); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#2D3748";
+      ctx.fillText("虛線/空心：純馬格努斯軌跡", legX + 36, legY + 21);
+      // Solid
+      ctx.strokeStyle = "#4A5568";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(legX + 8, legY + 37); ctx.lineTo(legX + 30, legY + 37); ctx.stroke();
+      ctx.fillText("實線/實體：現象學校準軌跡", legX + 36, legY + 41);
+    }
+
+    /* =========================================================================
+       6. UI EVENT WIRING & ANIMATION LOOP
+       ========================================================================= */
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.getElementById("panelDrag").classList.toggle("active", tab === "drag");
+      document.getElementById("panelSweeper").classList.toggle("active", tab === "sweeper");
+      document.getElementById("tabBtnDrag").classList.toggle("active", tab === "drag");
+      document.getElementById("tabBtnSweeper").classList.toggle("active", tab === "sweeper");
+      document.getElementById("tabBtnDrag").setAttribute("aria-selected", tab === "drag");
+      document.getElementById("tabBtnSweeper").setAttribute("aria-selected", tab === "sweeper");
+
+      if (tab === "drag") {
+        drawDragCanvas();
+      } else {
+        // Trigger clean flight replay on first entry if at 0
+        drawSweeperCanvas();
+      }
+    }
+
+    function setDragCd(val) {
+      state.drag.Cd = val;
+      recomputeDrag(false);
+    }
+
+    function setDragRho(val) {
+      state.drag.rho = val;
+      recomputeDrag(false);
+    }
+
+    function buildDragPitchButtons() {
+      const grid = document.getElementById("dragPitchGrid");
+      grid.innerHTML = "";
+      for (const p of DRAG_PITCHES) {
+        const btn = document.createElement("button");
+        btn.className = "pitch-pill" + (p.id === state.drag.pitchId ? " active" : "");
+        btn.innerHTML =
+          `<span class="pitch-pill-name">${p.name}</span>` +
+          `<span class="pitch-pill-meta tabular">${p.v0.toFixed(2)} m/s · ${p.type}</span>`;
+        btn.addEventListener("click", () => {
+          state.drag.pitchId = p.id;
+          grid.querySelectorAll(".pitch-pill").forEach(el => el.classList.remove("active"));
+          btn.classList.add("active");
+          recomputeDrag(true);
+        });
+        grid.appendChild(btn);
+      }
+    }
+
+    function bindEvents() {
+      // Tab 1 controls
+      document.getElementById("cdSlider").addEventListener("input", (e) => {
+        state.drag.Cd = parseFloat(e.target.value);
+        recomputeDrag(false);
+      });
+      document.getElementById("rhoSlider").addEventListener("input", (e) => {
+        state.drag.rho = parseFloat(e.target.value);
+        recomputeDrag(false);
+      });
+      document.getElementById("magnusToggle").addEventListener("change", (e) => {
+        state.drag.magnusOn = e.target.checked;
+        recomputeDrag(false);
+      });
+      document.getElementById("dragResetAllBtn").addEventListener("click", () => {
+        state.drag.Cd = PHYS.cdDefault;
+        state.drag.rho = PHYS.rhoDefault;
+        state.drag.magnusOn = false;
+        recomputeDrag(true);
+      });
+      document.getElementById("dragPlayBtn").addEventListener("click", () => {
+        const tMax = Math.max(state.drag.trajNoDrag.tEnd, state.drag.trajDrag.tEnd);
+        if (!state.drag.playing && state.drag.simTime >= tMax - 1e-4) {
+          state.drag.simTime = 0;
+        }
+        state.drag.playing = !state.drag.playing;
+        updateDragUI();
+      });
+      document.getElementById("dragReplayBtn").addEventListener("click", () => {
+        state.drag.simTime = 0;
+        state.drag.playing = true;
+        updateDragUI();
+      });
+      document.getElementById("dragScrubber").addEventListener("input", (e) => {
+        const tMax = Math.max(state.drag.trajNoDrag.tEnd, state.drag.trajDrag.tEnd);
+        state.drag.playing = false;
+        state.drag.simTime = (parseInt(e.target.value, 10) / 1000) * tMax;
+        updateDragUI();
+        drawDragCanvas();
+      });
+      document.querySelectorAll("#dragSpeedGroup button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.drag.speed = parseFloat(btn.dataset.speed);
+          document.querySelectorAll("#dragSpeedGroup button").forEach(b => b.classList.remove("active-opt"));
+          btn.classList.add("active-opt");
+        });
+      });
+
+      // Tab 2 controls
+      document.querySelectorAll("#swCompareGroup button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.sweeper.compareMode = btn.dataset.mode;
+          document.querySelectorAll("#swCompareGroup button").forEach(b => b.classList.remove("active-opt"));
+          btn.classList.add("active-opt");
+          if (state.sweeper.compareMode !== "both") {
+            state.sweeper.editTarget = state.sweeper.compareMode;
+            syncSweeperTargetButtons();
+          }
+          updateSweeperUI();
+          drawSweeperCanvas();
+        });
+      });
+
+      document.querySelectorAll("#swLayerGroup button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.sweeper.layerMode = btn.dataset.layer;
+          document.querySelectorAll("#swLayerGroup button").forEach(b => b.classList.remove("active-opt"));
+          btn.classList.add("active-opt");
+          drawSweeperCanvas();
+        });
+      });
+
+      document.querySelectorAll("#swTargetGroup button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.sweeper.editTarget = btn.dataset.target;
+          syncSweeperTargetButtons();
+          updateSweeperUI();
+        });
+      });
+
+      document.getElementById("swEtaSlider").addEventListener("input", (e) => {
+        SWEEPER_PITCHERS[state.sweeper.editTarget].curEta = parseFloat(e.target.value) / 100.0;
+        recomputeSweeper(false);
+      });
+      document.getElementById("swEtaCalBtn").addEventListener("click", () => {
+        const t = SWEEPER_PITCHERS[state.sweeper.editTarget];
+        t.curEta = t.calEta;
+        recomputeSweeper(false);
+      });
+      document.getElementById("swEta100Btn").addEventListener("click", () => {
+        SWEEPER_PITCHERS[state.sweeper.editTarget].curEta = 1.0;
+        recomputeSweeper(false);
+      });
+      document.getElementById("swEta0Btn").addEventListener("click", () => {
+        SWEEPER_PITCHERS[state.sweeper.editTarget].curEta = 0.0;
+        recomputeSweeper(false);
+      });
+
+      document.getElementById("swCsswXSlider").addEventListener("input", (e) => {
+        SWEEPER_PITCHERS[state.sweeper.editTarget].curCsswX = parseFloat(e.target.value);
+        recomputeSweeper(false);
+      });
+      document.getElementById("swCsswZSlider").addEventListener("input", (e) => {
+        SWEEPER_PITCHERS[state.sweeper.editTarget].curCsswZ = parseFloat(e.target.value);
+        recomputeSweeper(false);
+      });
+      document.getElementById("swZeroSswBtn").addEventListener("click", () => {
+        const t = SWEEPER_PITCHERS[state.sweeper.editTarget];
+        t.curCsswX = 0.0;
+        t.curCsswZ = 0.0;
+        recomputeSweeper(false);
+      });
+      document.getElementById("swResetCalBtn").addEventListener("click", () => {
+        for (const k of ["ohtani", "teng"]) {
+          SWEEPER_PITCHERS[k].curEta = SWEEPER_PITCHERS[k].calEta;
+          SWEEPER_PITCHERS[k].curCsswX = SWEEPER_PITCHERS[k].calCsswX;
+          SWEEPER_PITCHERS[k].curCsswZ = SWEEPER_PITCHERS[k].calCsswZ;
+        }
+        recomputeSweeper(true);
+      });
+
+      document.getElementById("swPlayBtn").addEventListener("click", () => {
+        if (!state.sweeper.playing && state.sweeper.progress >= 0.999) {
+          state.sweeper.progress = 0;
+        }
+        state.sweeper.playing = !state.sweeper.playing;
+        updateSweeperUI();
+      });
+      document.getElementById("swReplayBtn").addEventListener("click", () => {
+        state.sweeper.progress = 0;
+        state.sweeper.playing = true;
+        updateSweeperUI();
+      });
+      document.getElementById("swScrubber").addEventListener("input", (e) => {
+        state.sweeper.playing = false;
+        state.sweeper.progress = parseInt(e.target.value, 10) / 1000;
+        updateSweeperUI();
+        drawSweeperCanvas();
+      });
+      document.querySelectorAll("#swSpeedGroup button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.sweeper.speed = parseFloat(btn.dataset.speed);
+          document.querySelectorAll("#swSpeedGroup button").forEach(b => b.classList.remove("active-opt"));
+          btn.classList.add("active-opt");
+        });
+      });
+
+      window.addEventListener("resize", () => {
+        if (state.activeTab === "drag") drawDragCanvas();
+        else drawSweeperCanvas();
+      });
+    }
+
+    function syncSweeperTargetButtons() {
+      document.querySelectorAll("#swTargetGroup button").forEach(b => {
+        b.classList.toggle("active-opt", b.dataset.target === state.sweeper.editTarget);
+      });
+    }
+
+    let lastTimestamp = null;
+    function animationLoop(ts) {
+      if (lastTimestamp === null) lastTimestamp = ts;
+      const dtReal = Math.min((ts - lastTimestamp) / 1000.0, 0.05);
+      lastTimestamp = ts;
+
+      if (state.activeTab === "drag" && state.drag.playing && state.drag.trajDrag) {
+        const tMax = Math.max(state.drag.trajNoDrag.tEnd, state.drag.trajDrag.tEnd);
+        state.drag.simTime += dtReal * state.drag.speed;
+        if (state.drag.simTime >= tMax) {
+          state.drag.simTime = tMax;
+          state.drag.playing = false;
+        }
+        updateDragUI();
+        drawDragCanvas();
+      } else if (state.activeTab === "sweeper" && state.sweeper.playing) {
+        const tMax = getSweeperMaxTime();
+        state.sweeper.progress += (dtReal * state.sweeper.speed) / tMax;
+        if (state.sweeper.progress >= 1.0) {
+          state.sweeper.progress = 1.0;
+          state.sweeper.playing = false;
+        }
+        updateSweeperUI();
+        drawSweeperCanvas();
+      }
+
+      requestAnimationFrame(animationLoop);
+    }
+
+    /* =========================================================================
+       7. BOOTSTRAP
+       ========================================================================= */
+    (function init() {
+      const ver = runVerificationA();
+      document.getElementById("globalVerifyBadge").textContent =
+        `驗證 A 解析解誤差 ${ver.posErr.toExponential(2)} m · 求根殘差 ${ver.residual.toExponential(2)} m`;
+
+      initializeDragPitches();
+      initializeSweeperPitchers();
+      buildDragPitchButtons();
+      bindEvents();
+
+      recomputeDrag(true);
+      recomputeSweeper(true);
+      requestAnimationFrame(animationLoop);
+    })();
+  </script>
+</body>
+</html>
