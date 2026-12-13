@@ -183,7 +183,7 @@
 
 課本中的理想斜拋運動忽略空氣作用力，無法解釋美國職棒大聯盟（MLB）球路在不到 $0.5\ \mathrm{s}$ 內的劇烈軌跡變化。本研究以牛頓第二定律建立包含重力、二次方空氣阻力與馬格努斯力之 3D 物理機制模型，搭配經驗氣動係數，並以四階 Runge--Kutta（RK4）結合區間保護 Newton--Raphson 求根法積分至 2026 Statcast 本壘板中央平面；理想拋體解析解與 3D 步長收斂測試之誤差皆落於雙精度浮點數值誤差量級，確認數值求解器對指定方程組的求解正確性。
 
-以 2026 年四位 MLB 右投手（山本由伸、大谷翔平、鄧愷威、Jacob Misiorowski）共 $7{,}789$ 顆非高海拔例行賽投球檢驗後，基準模型（$\etaeff = 1$）對純前旋曲球與後旋四縫線速球的本壘進壘表現最佳（RMSE 約 $10\text{--}12\ \mathrm{cm}$），橫向變化球種誤差則顯著較高。對比有／無空氣阻力情境，阻力約造成 $17\%$ 之本壘末端動能損失；於 $y = 50\ \mathrm{ft}$ 同點反推之局部阻力代理值略低於基準常數。此外，大谷翔平與鄧愷威 Sweeper 在樣本內等效旋轉校準後，官方與模型反事實 PFX 之間仍呈現明顯的描述性垂直位移差，方向與縫線尾流效應（SSW）候選機制相容；惟兩套 PFX 定義不同，此差值不代表嚴格預測殘差，亦不直接換算為額外升力。
+以 2026 年四位 MLB 右投手（山本由伸、大谷翔平、鄧愷威、Jacob Misiorowski）共 $7{,}789$ 顆非 COL（排除丹佛 Coors Field 主場）例行賽投球檢驗後，基準模型（$\etaeff = 1$）對純前旋曲球（山本／大谷 CU）與高旋轉效率後旋四縫線速球（Misiorowski／山本 FF）本壘進壘表現最佳（RMSE 約 $10\text{--}12\ \mathrm{cm}$）；惟同為四縫線，大谷與鄧愷威 FF 誤差達 $21\text{--}24\ \mathrm{cm}$（可能與轉軸傾角與螺旋自轉分量有關），橫向變化球種誤差更達 $37\text{--}48\ \mathrm{cm}$。對比有／無空氣阻力情境，阻力約造成 $17\%$ 之本壘末端動能損失；以 $y = 50\ \mathrm{ft}$ 速度向量與九參數常加速度擬合參數反推之有效阻力代理值略低於基準常數。此外，大谷翔平與鄧愷威 Sweeper 經樣本內等效旋轉校準後，整體 RMSE 仍逾 $23.6\ \mathrm{cm}$，且官方與模型反事實 PFX 之間在垂直與水平方向皆留有顯著描述性位移差，其中正向垂直差與縫線尾流效應（SSW）候選機制相容；惟兩套 PFX 定義不同，此差值不代表嚴格預測殘差，亦不直接換算為額外升力。
 
 在純物理環境敏感度模擬中，空氣密度降低（高海拔情境）與強逆風／順風皆可造成數公分至數十公分的進壘偏移；而以山本由伸代表球進行自然共放球幾何示範時，四縫線速球與指叉球在打者決策參考平面仍高度重疊，至本壘板則明顯分離。整體結果釐清了古典馬格努斯模型在 MLB 實戰中的適用邊界與誤差來源。
 
@@ -213,21 +213,21 @@
     \toprule
     \sffamily 符號 & \sffamily 物理意義 & \sffamily 採用數值 & \sffamily SI 單位 & \sffamily 備註與物理口徑 \\
     \midrule
-    $m$ & 棒球名義質量 & $0.145$ & $\mathrm{kg}$ & MLB 規則 3.01 區間（$5\text{--}5\frac{1}{4}\ \mathrm{oz}$）中點名義值 \\
-    $r$ & 棒球名義半徑 & $0.0369$ & $\mathrm{m}$ & MLB 規則 3.01 周長（$9\text{--}9\frac{1}{4}\ \mathrm{in}$）中點名義值 \\
+    $m$ & 棒球名義質量 & $0.145$ & $\mathrm{kg}$ & MLB 規則 3.01~\cite{mlb_rules} 區間（$5\text{--}5\frac{1}{4}\ \mathrm{oz}$）中點名義值 \\
+    $r$ & 棒球名義半徑 & $0.0369$ & $\mathrm{m}$ & MLB 規則 3.01~\cite{mlb_rules} 周長（$9\text{--}9\frac{1}{4}\ \mathrm{in}$）中點名義值 \\
     $A$ & 迎風截面積（$\pi r^2$） & $4.278 \times 10^{-3}$ & $\mathrm{m^2}$ & 氣動阻力與馬格努斯力參考截面積 \\
     $g$ & 標準重力加速度 & $9.81$ & $\mathrm{m/s^2}$ & $\vec{g} = (0, 0, -g)$ \\
-    $\rho$ & 空氣密度 & $1.225\,/\,1.17\,/\,1.01$ & $\mathrm{kg/m^3}$ & 海平面標準／夏季基準／代表性高海拔低密度情境 \\
+    $\rho$ & 空氣密度 & $1.225\,/\,1.17\,/\,1.01$ & $\mathrm{kg/m^3}$ & 標準海平面（$15^\circ\mathrm{C}$）／夏季海平面（$27^\circ\mathrm{C},\ 50\%\ \mathrm{RH}$）／丹佛高海拔（$1{,}609\ \mathrm{m}$）理想氣體估算~\cite{nathan_calc,nathan_altitude} \\
     $\mu$ & 空氣動力黏滯係數 & $1.81 \times 10^{-5}$ & $\mathrm{Pa\cdot s}$ & $20^\circ\mathrm{C}$ 乾燥空氣，僅作 $Re$ 數量級估算 \\
-    $Re$ & 雷諾數（$2rv\rho/\mu$） & $1.6\text{--}2.2 \times 10^5$ & 無因次 & MLB 球速帶對應之阻力平緩區 \\
-    $C_d$ & 空氣阻力係數 & $0.346$ & 無因次 & 模型統一基準常數（$y=50\ \mathrm{ft}$ 局部代理中位數 $0.312$） \\
+    $Re$ & 雷諾數（$2rv\rho/\mu$） & $1.6\text{--}2.2 \times 10^5$ & 無因次 & MLB 球速帶對應之阻力平緩區~\cite{nathan2008,adair2002} \\
+    $C_d$ & 空氣阻力係數 & $0.346$ & 無因次 & UIUC 軌跡計算器一階常數基準~\cite{nathan_calc}（實驗區間約 $0.30\text{--}0.35$~\cite{nathan2008,adair2002}；反推代理中位數 $0.312$） \\
     $C_L(S)$ & 馬格努斯升力係數 & $(2.32 + 0.4/S)^{-1}$ & 無因次 & UIUC 3D 軌跡計算器經驗參數化~\cite{nathan_calc} \\
     $S$ & 有效無因次旋轉參數 & $r\omega_\perp / |\vrel|$ & 無因次 & 球面有效切線速度與相對球速之比 \\
-    $S_{\mathrm{total},50\mathrm{ft}}$ & $y=50\ \mathrm{ft}$ 總旋轉參數 & $r\omega_{\mathrm{total}} / |\vec{v}_{50}|$ & 無因次 & 計算 $y=50\ \mathrm{ft}$ 局部代理 $C_{d,\mathrm{est},50\mathrm{ft}}$ 使用之同點參數 \\
+    $S_{\mathrm{total},50\mathrm{ft}}$ & $y=50\ \mathrm{ft}$ 總旋轉參數 & $r\omega_{\mathrm{total}} / |\vec{v}_{50}|$ & 無因次 & 反推有效阻力代理值 $C_{d,\mathrm{est},50\mathrm{ft}}$ 使用之 $y=50\ \mathrm{ft}$ 參數 \\
     $\etaeff$ & 模型等效旋轉縮放參數 & $[0, 1]$ & 無因次 & 模型校準縮放係數（不等同直接量測之 Gyro 比例） \\
     $\phispin$ & 光學旋轉軸角 & $[0^\circ, 360^\circ)$ & 度（$^\circ$） & Statcast $x$--$z$ 平面二維投影角（$180^\circ$ 純後旋 backspin） \\
-    $y_{\mathrm{plate}}$ & 本壘板中央基準面 & $0.2159$ & $\mathrm{m}$ & 由原點沿 $+y$ 量起 $8.5/12\ \mathrm{ft}$（2026 ABS 新制） \\
-    $y_{\mathrm{decision}}$ & 打者決策參考平面 & $7.2542$ & $\mathrm{m}$ & $23.8\ \mathrm{ft}$ 幾何分析用參考平面（進壘前約 $177\text{--}222\ \mathrm{ms}$） \\
+    $y_{\mathrm{plate}}$ & 本壘板中央基準面 & $0.2159$ & $\mathrm{m}$ & 由原點沿 $+y$ 量起 $8.5/12\ \mathrm{ft}$（2026 ABS 新制~\cite{statcast}） \\
+    $y_{\mathrm{decision}}$ & 打者決策參考平面 & $7.2542$ & $\mathrm{m}$ & $23.8\ \mathrm{ft}$ 共軌幾何分析用參考平面~\cite{tunneling}（進壘前約 $177\text{--}222\ \mathrm{ms}$） \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -250,7 +250,7 @@
 圍繞普通物理核心概念，本研究聚焦於以下四項可定量探討的問題：
 \begin{enumerate}[leftmargin=2em,itemsep=2pt]
   \item \textbf{數值求解與基準模型表現}：在重力、二次方阻力與馬格努斯力構成的標準 3D 模型下，如何確認 RK4 數值積分器與本壘終止求根的正確性？在預設 $\etaeff = 1$（模型不額外縮放有效旋轉向量，不代表真實 Gyro 比例為零）的基準設定下，不同球種之本壘進壘誤差為何？
-  \item \textbf{空氣阻力的動力學效應與局部 $C_d$ 檢驗}：空氣阻力對不同球速之末端動能與進壘高度造成多大影響？由 Statcast $y = 50\ \mathrm{ft}$ 同點局部速度與加速度反推的有效阻力係數代理值，與常數 $C_d = 0.346$ 基準近似之間存在多少差異？
+  \item \textbf{空氣阻力的動力學效應與有效 $C_d$ 檢驗}：空氣阻力對不同球速之末端動能與進壘高度造成多大影響？以 Statcast $y = 50\ \mathrm{ft}$ 速度向量與九參數常加速度擬合參數反推之有效阻力代理值，與常數 $C_d = 0.346$ 基準近似之間存在多少差異？
   \item \textbf{純馬格努斯模型之物理邊界（Sweeper 簡要對照）}：以大谷翔平與鄧愷威兩位投手的 Sweeper 為例，在引入模型等效旋轉縮放後，官方 Statcast PFX 與模型反事實位移之間仍存在多大的描述性落差，並如何揭示純馬格努斯模型面對縫線尾流效應（SSW）等候選機制的物理邊界？
   \item \textbf{環境敏感度與自然共放球幾何分離}：高海拔低密度（$\rho = 1.01\ \mathrm{kg/m^3}$）與 $10\ \mathrm{m/s}$ 強風在純物理模型下如何偏移進壘點？在相同放球點的自然共放球條件下，山本由伸不同球種如何於打者決策參考平面（幾何分析用）至本壘之間製造顯著幾何分離？
 \end{enumerate}
@@ -391,14 +391,14 @@
   Re = \frac{2 r |\vrel| \rho}{\mu}, \qquad S = \frac{r \omega_\perp}{|\vrel|},
   \label{eq:re_s}
 \end{equation}
-其中 $\omega_\perp = |\vec{\omega}_{\mathrm{eff}} \times \hat{v}_{\mathrm{rel}}|$。代入 MLB 常見球速 $|\vrel| \in [33, 45]\ \mathrm{m/s}$ 與夏季空氣參數（$\rho = 1.17\ \mathrm{kg/m^3}$、$\mu = 1.81 \times 10^{-5}\ \mathrm{Pa\cdot s}$），可得 $Re \approx 1.6 \times 10^5 \text{--} 2.2 \times 10^5$。由於凸起縫線提前誘發邊界層轉捩為紊流，此區間落於阻力危機（drag crisis）後的相對平緩帶，故本研究以常數 $C_d = 0.346$ 作為模型統一一階基準（第~\ref{sec:results_baseline}~節亦將由 $y = 50\ \mathrm{ft}$ 同點實測數據反推局部有效代理值 $C_{d,\mathrm{est},50\mathrm{ft}}$ 進行檢驗）。
+其中 $\omega_\perp = |\vec{\omega}_{\mathrm{eff}} \times \hat{v}_{\mathrm{rel}}|$。代入 MLB 常見球速 $|\vrel| \in [33, 45]\ \mathrm{m/s}$ 與夏季海平面空氣參數（依理想氣體濕空氣狀態方程，於 $T \approx 27^\circ\mathrm{C}\ (80^\circ\mathrm{F})$、海平面氣壓 $1013.25\ \mathrm{hPa}$、相對濕度 $50\%$ 近似得 $\rho = 1.17\ \mathrm{kg/m^3}$~\cite{nathan_calc}；$\mu = 1.81 \times 10^{-5}\ \mathrm{Pa\cdot s}$），可得 $Re \approx 1.6 \times 10^5 \text{--} 2.2 \times 10^5$。由於凸起縫線提前誘發邊界層轉捩為紊流，此區間落於阻力危機（drag crisis）後的相對平緩帶，棒球風洞與高速攝影文獻顯示其有效阻力係數約落於 $0.30\text{--}0.35$~\cite{nathan2008,adair2002}；本研究依 UIUC 3D 軌跡計算器常用海平面設定採用常數 $C_d = 0.346$ 作為模型統一一階基準~\cite{nathan_calc}（第~\ref{sec:results_baseline}~節亦將由 Statcast 實測軌跡擬合參數反推有效阻力代理值 $C_{d,\mathrm{est},50\mathrm{ft}}$ 進行檢驗）。
 
 馬格努斯升力係數則採用伊利諾大學（UIUC）Physics of Baseball 3D Trajectory Calculator~\cite{nathan_calc} 整理自風洞與高速攝影實驗~\cite{nathan2008,alaways2001} 之平滑有理經驗參數化（須說明此有理式不同於 Nathan (2008) 論文中所討論的 Sawicki--Hubbard--Stronge 分段線性近似，並非該論文之原始公式）：
 \begin{equation}
   C_L(S) = \frac{1}{2.32 + 0.4/S} \quad (S > 0), \qquad C_L(0) = 0.
   \label{eq:cl}
 \end{equation}
-在零風近似與固定代表性夏季空氣密度（$\rho = 1.17\ \mathrm{kg/m^3}$）下，若取 Statcast 同位於 $y = 50\ \mathrm{ft}$（$15.24\ \mathrm{m}$）處之局部速度 $\vec{v}_{50}$ 與氣動加速度 $\vec{a}_{\mathrm{aero},50} = (a_x, a_y, a_z + g)$，可由沿速度方向之局部減速度 $a_{D,50} = -(\vec{a}_{\mathrm{aero},50} \cdot \hat{v}_{50})$ 定義同點局部有效阻力係數代理值與總旋轉參數：
+在零風近似與固定代表性夏季空氣密度（$\rho = 1.17\ \mathrm{kg/m^3}$）下，取 Statcast 定義於 $y = 50\ \mathrm{ft}$（$15.24\ \mathrm{m}$）處之速度向量 $\vec{v}_{50}$ 與九參數等加速度軌跡擬合之常加速度參數 $\vec{a}_{\mathrm{aero,9P}} = (a_x, a_y, a_z + g)$（須明言 \texttt{ax, ay, az} 為全程九參數常加速度擬合係數，而非 $y=50\ \mathrm{ft}$ 單點瞬時加速度之直接量測），由沿 $\hat{v}_{50}$ 方向之投影減速度 $a_{D,50} = -(\vec{a}_{\mathrm{aero,9P}} \cdot \hat{v}_{50})$ 定義有效阻力係數代理值與 $y = 50\ \mathrm{ft}$ 總旋轉參數：
 \begin{equation}
   C_{d,\mathrm{est},50\mathrm{ft}} = \frac{2 m a_{D,50}}{\rho A |\vec{v}_{50}|^2}, \qquad
   S_{\mathrm{total},50\mathrm{ft}} = \frac{r \omega_{\mathrm{total}}}{|\vec{v}_{50}|}.
@@ -424,13 +424,13 @@
   \label{tab:order_mag}
   \small
   \renewcommand{\arraystretch}{1.15}
-  \begin{tabularx}{\linewidth}{@{}l c c c X@{}}
+  \begin{tabularx}{\linewidth}{@{}l c c >{\raggedright\arraybackslash}X l@{}}
     \toprule
-    \sffamily 物理作用力 & \sffamily 估算公式 & \sffamily 加速度量級 ($\mathrm{m/s^2}$) & \sffamily 本壘位移量級 & \sffamily 模型處置 \\
+    \sffamily 物理作用力 & \sffamily 估算公式 & \sffamily 加速度量級 ($\mathrm{m/s^2}$) & \sffamily 代表性力學效應量級（本壘尺度） & \sffamily 模型處置 \\
     \midrule
-    重力 & $g$ & $9.81$ & $\sim 100\ \mathrm{cm}$ & 核心建模 \\
-    二次方空氣阻力 & $\frac{1}{2m}\rho A C_d v^2$ & $7\text{--}11$ & $4\text{--}7\ \mathrm{cm}$（淨高度差） & 核心建模 \\
-    馬格努斯力 & $\frac{1}{2m}\rho A C_L v^2$ & $2\text{--}8$ & $20\text{--}55\ \mathrm{cm}$ & 核心建模 \\
+    重力 & $g$ & $9.81$ & 垂直自由落體位移 $\sim 100\ \mathrm{cm}$ & 核心建模 \\
+    二次方空氣阻力 & $\frac{1}{2m}\rho A C_d v^2$ & $7\text{--}11$ & 沿軌跡減速 $3.1\text{--}4.1\ \mathrm{m/s}$（動能差約 $17\%$）；垂直淨高度差 $4\text{--}7\ \mathrm{cm}$ & 核心建模 \\
+    馬格努斯力 & $\frac{1}{2m}\rho A C_L v^2$ & $2\text{--}8$ & 側向／垂直氣動誘導位移 $20\text{--}55\ \mathrm{cm}$ & 核心建模 \\
     \midrule
     空氣浮力 & $\frac{\rho}{\rho_{\mathrm{ball}}} g$ & $\sim 1.7 \times 10^{-2}$ & $\sim 0.17\ \mathrm{cm}$（約球重 $0.17\%$） & 合理忽略 \\
     地球自轉科氏力 & $2\Omega_E v$ & $\sim 6 \times 10^{-3}$ & $< 0.6\ \mathrm{mm}$ & 合理忽略 \\
@@ -446,6 +446,7 @@
 % ============================================================================
 % 第三章：數值方法與數學驗證
 % ============================================================================
+\clearpage
 \section{數值方法與數學驗證（Verification \& Convergence）}
 \label{sec:numerics}
 
@@ -509,34 +510,40 @@
 \section{數據來源與資料處理}
 \label{sec:data}
 
-\subsection{2026 Statcast 資料清洗與非高海拔分層}
-原始逐球數據擷取自 Baseball Savant（MLB Statcast Search）2026 年球季資料庫（\texttt{2026-03-01} 至 \texttt{2026-11-30}）~\cite{statcast}，四位投手合計原始下載 $9{,}084$ 筆紀錄。為確保資料品質，原始 CSV 保持唯讀並依四項規則統一清洗：
+\subsection{2026 Statcast 資料清洗與非 COL 樣本分層}
+原始逐球數據係於 \textbf{2026 年 12 月 4 日}透過 \texttt{pybaseball} 套件擷取自 Baseball Savant（MLB Statcast Search）2026 年球季資料庫（賽事日期範圍 \texttt{2026-03-01} 至 \texttt{2026-11-30}）~\cite{statcast}，四位投手合計原始下載 $9{,}084$ 筆紀錄。為確保資料品質，原始 CSV 保持唯讀並依四項規則統一清洗：
 \begin{enumerate}[leftmargin=2em,itemsep=2pt]
   \item 僅保留例行賽（\texttt{game\_type == "R"}，餘 $7{,}990$ 筆），排除春訓與季後賽；
-  \item 剔除放球座標、速度、加速度、球速、轉速、轉軸、進壘點與位移等 $21$ 個必要欄位任一缺失之紀錄（餘 $7{,}981$ 筆）；
+  \item 剔除下列 $21$ 個必要欄位任一缺失之紀錄（餘 $7{,}981$ 筆）：\texttt{pitch\_type}, \texttt{p\_throws}, \texttt{game\_pk}, \texttt{game\_date}, \texttt{home\_team}, \texttt{release\_pos\_x}, \texttt{release\_pos\_y}, \texttt{release\_pos\_z}, \texttt{vx0}, \texttt{vy0}, \texttt{vz0}, \texttt{ax}, \texttt{ay}, \texttt{az}, \texttt{release\_speed}, \texttt{release\_spin\_rate}, \texttt{spin\_axis}, \texttt{plate\_x}, \texttt{plate\_z}, \texttt{pfx\_x}, \texttt{pfx\_z}；
   \item 剔除放球球速低於 $60\ \mathrm{mph}$（$26.8\ \mathrm{m/s}$）之異常球（$7{,}981$ 筆全數通過）；
   \item 每位投手僅保留該季樣本數 $N \ge 30$ 顆之主力球種（剔除 $76$ 顆罕見球種後得正式清洗總樣本 \textbf{7,905 筆}，涵蓋 20 個主力球種）。
 \end{enumerate}
-隨後依主場海拔分層：排除丹佛 Coors Field（\texttt{home\_team == "COL"}，共 $116$ 顆）後，以剩餘 \textbf{7,789 顆非高海拔例行賽投球}作為全篇基準驗證、局部阻力係數反推與跨投手對照之統一分析主樣本（搭配代表性夏季空氣密度 $\rho = 1.17\ \mathrm{kg/m^3}$）。
+隨後依主場分層：僅排除丹佛 Coors Field 主場（\texttt{home\_team == "COL"}，共 $116$ 顆）後，以剩餘 \textbf{7,789 顆非 COL 例行賽樣本}作為全篇基準驗證、有效阻力代理值反推與跨投手對照之統一分析主樣本（搭配代表性夏季海平面空氣密度 $\rho = 1.17\ \mathrm{kg/m^3}$；其餘 29 座大聯盟球場之海拔與逐場氣候差異未另行校正）。
 
-\subsection{兩項關鍵 Statcast 物理口徑處理}
-為確保模擬初值與終止平面與 2026 官方資料定義對齊，前處理階段落實兩項核心技術處理：
+\subsection{關鍵 Statcast 物理口徑與代表球定義}
+為確保模擬初值、終止平面與跨圖表比較具備完整可重現性，前處理階段明確界定三項核心口徑：
 \begin{enumerate}[leftmargin=2em,itemsep=3pt]
-  \item \textbf{$50\ \mathrm{ft}$ 初速等加速度回推近似}：Statcast 欄位 \texttt{vx0, vy0, vz0} 與 \texttt{ax, ay, az} 係定義於 $y_{\mathrm{ref}} = 50\ \mathrm{ft}$（$15.24\ \mathrm{m}$）處之局部速度與加速度，而非真實放球點 \texttt{release\_pos\_y}（約 $54\text{--}55\ \mathrm{ft}$）。本研究以等加速度近似解二次方程式
+  \item \textbf{$50\ \mathrm{ft}$ 初速等加速度回推近似}：Statcast 欄位 \texttt{vx0, vy0, vz0} 明確定義於 $y_{\mathrm{ref}} = 50\ \mathrm{ft}$（$15.24\ \mathrm{m}$）處之速度向量，而 \texttt{ax, ay, az} 係九參數等加速度軌跡擬合之常加速度參數，並非真實放球點 \texttt{release\_pos\_y}（約 $54\text{--}55\ \mathrm{ft}$）之瞬時觀測值。本研究以等加速度近似解二次方程式
   \begin{equation}
     y_{\mathrm{release}} - 50 = v_{y0}\,\Delta t_0 + \frac{1}{2}a_y\,\Delta t_0^2,
     \label{eq:back_extrap}
   \end{equation}
-  取最接近 $0$ 之負根 $\Delta t_0 < 0$，估算放球初速 $\vec{v}_{\mathrm{release}} = \vec{v}_0 + \vec{a}\,\Delta t_0$ 再轉為 SI 制積分。以 $7{,}905$ 筆主樣本比對官方 \texttt{release\_speed}，回推速率減官方值之有號差中位數為 $-0.050\ \mathrm{mph}$（IQR $[-0.149, -0.010]\ \mathrm{mph}$），絕對差中位數為 $0.054\ \mathrm{mph}$（IQR $[0.023, 0.149]\ \mathrm{mph}$）。須說明此處驗證對象僅為總速度大小（標量速率），而非完整三維速度分量 $(v_x, v_y, v_z)$ 之獨立檢驗；因公開 Statcast 資料並未另外提供放球點之真實三維速度分量，故本研究無法對各速度分量執行獨立誤差檢核。另於第~\ref{sec:results_baseline}~節反推 $y = 50\ \mathrm{ft}$ 局部阻力係數時，則精確還原同位置之局部速度 $\vec{v}_{50}$ 與同點加速度計算，避免位置口徑混用。
-  \item \textbf{2026 本壘板中央終止面與模型比較口徑}：自 2026 年起，Statcast 配合 ABS 系統將 \texttt{plate\_x, plate\_z} 改定義於本壘板中央平面 $y_{\mathrm{plate}} = 8.5/12\ \mathrm{ft} = 0.2159\ \mathrm{m}$~\cite{statcast}。以實測運動學反解檢驗：代入舊制前緣（$17/12\ \mathrm{ft}$）會產生 $+2.08\ \mathrm{cm}$ 系統高度偏差，代入本壘中央則中位數偏差降至 $+0.006\ \mathrm{cm}$（絕對誤差中位數 $0.077\ \mathrm{cm}$）。基於官方 PFX（\texttt{pfx\_x, pfx\_z}）與模型「有／無馬格努斯反事實軌跡差」分屬不同追蹤與定義流程，本研究以同平面 \texttt{plate\_x, plate\_z} 作為主要模型驗證指標（並以比賽場次 \texttt{game\_pk} 為抽樣單位執行 1,000 次場次群集 Bootstrap 估計 95\% CI）；模型反事實 PFX 僅於第~\ref{sec:results_sweeper}~節作描述性對照。此外，彙整各球種代表球之 \texttt{spin\_axis} 時，一律採圓平均處理跨 $0^\circ/360^\circ$ 週期性。
+  取最接近 $0$ 之負根 $\Delta t_0 < 0$，估算放球初速 $\vec{v}_{\mathrm{release}} = \vec{v}_0 + \vec{a}\,\Delta t_0$ 再轉為 SI 制積分。以 $7{,}905$ 筆主樣本比對官方 \texttt{release\_speed}，回推速率減官方值之有號差中位數為 $-0.050\ \mathrm{mph}$（IQR $[-0.149, -0.010]\ \mathrm{mph}$），絕對差中位數為 $0.054\ \mathrm{mph}$（IQR $[0.023, 0.149]\ \mathrm{mph}$）。須說明此處驗證對象僅為總速度大小（標量速率），而非完整三維速度分量 $(v_x, v_y, v_z)$ 之獨立檢驗；因公開 Statcast 資料並未另外提供放球點之真實三維速度分量，故無法對各分量執行獨立誤差檢核。另於第~\ref{sec:results_baseline}~節反推 $C_{d,\mathrm{est},50\mathrm{ft}}$ 時，係還原至 $y = 50\ \mathrm{ft}$ 處之速度向量 $\vec{v}_{50}$ 並搭配九參數常加速度擬合參數計算。
+  \item \textbf{2026 本壘板中央終止面與場次群集 Bootstrap}：自 2026 年起，Statcast 配合 ABS 系統將 \texttt{plate\_x, plate\_z} 改定義於本壘板中央平面 $y_{\mathrm{plate}} = 8.5/12\ \mathrm{ft} = 0.2159\ \mathrm{m}$~\cite{statcast}。以實測運動學反解檢驗：代入舊制前緣（$17/12\ \mathrm{ft}$）會產生 $+2.08\ \mathrm{cm}$ 系統高度偏差，代入本壘中央則中位數偏差降至 $+0.006\ \mathrm{cm}$（絕對誤差中位數 $0.077\ \mathrm{cm}$）。本研究以同平面 \texttt{plate\_x, plate\_z} 作為主要模型驗證指標，並以比賽場次（\texttt{game\_pk}）為群集抽樣單位、固定隨機種子 \texttt{seed = 42} 執行 $1{,}000$ 次重抽，採百分位數法（percentile method，取 $2.5\%$ 與 $97.5\%$ 分位數）估計各球種 2D RMSE 之 95\% 信賴區間（各球種場次數 $G$ 見表~\ref{tab:baseline}）。
+  \item \textbf{合成中位數代表球與模型反事實 PFX 定義}：第~\ref{sec:results_baseline}（阻力對比）、\ref{sec:results_sweeper}、\ref{sec:results_env}、\ref{sec:results_tunnel}~節所稱「合成中位數代表球」，係針對該投手該球種之非 COL 樣本，將所有數值初值欄位（放球位置 $x_0, y_0, z_0$、回推初速分量 $v_{x0}, v_{y0}, v_{z0}$、總轉速 $\omega_{\mathrm{total}}$）逐欄取樣本中位數合成，僅光學轉軸 $\phispin$ 採圓統計平均 $\bar{\phi}_{\mathrm{spin}} = \mathrm{atan2}(\overline{\sin\phi}, \overline{\cos\phi})\pmod{360^\circ}$ 處理跨 $0^\circ/360^\circ$ 週期性（唯獨圖~\ref{fig:yamamoto3d} 為確保初值與實測進壘點屬於同一顆真實投球，改選取各標準化欄位最接近中位數之單顆實球）。此外，第~\ref{sec:results_sweeper}~節使用之「模型反事實 PFX」明確定義為自相同放球初狀態出發、完整馬格努斯軌跡與關閉馬格努斯力（$C_L = 0$，\textbf{仍保留重力與二次方空氣阻力}）對照軌跡同於本壘中央平面 $y_{\mathrm{plate}} = 0.2159\ \mathrm{m}$ 之進壘座標差：
+  \begin{equation}
+    \mathrm{pfx}_{x,\mathrm{model}} = x_{\mathrm{mag}}(y_{\mathrm{plate}}) - x_{C_L=0}(y_{\mathrm{plate}}), \qquad
+    \mathrm{pfx}_{z,\mathrm{model}} = z_{\mathrm{mag}}(y_{\mathrm{plate}}) - z_{C_L=0}(y_{\mathrm{plate}}).
+    \label{eq:model_pfx}
+  \end{equation}
 \end{enumerate}
 
 \subsection{四位投手 2026 實測氣動位移總覽}
-圖~\ref{fig:overview} 呈現四位投手 $7{,}789$ 顆非高海拔投球之 Statcast 實測氣動位移分佈。四位投手完整涵蓋四類典型變化球力學象限：四縫線速球集中於第二象限（朝三壘側偏移且高上飄），曲球落於第四象限（朝一壘側下墜），指叉球落於上飄較弱之中低區，而大谷翔平與鄧愷威的 Sweeper 則密集分佈於第一象限邊緣（強烈朝一壘側橫移逾 $38\ \mathrm{cm}$ 且維持正垂直位移），提供清晰的跨球種對照基礎。
+圖~\ref{fig:overview} 呈現四位投手 $7{,}789$ 顆非 COL 投球之 Statcast 實測氣動位移分佈。四位投手完整涵蓋四類典型變化球力學象限：四縫線速球集中於第二象限（朝三壘側偏移且具較大正垂直誘導位移，即相對無旋轉重力軌跡向上偏移而非球體實際爬升），曲球落於第四象限（朝一壘側下墜），指叉球落於正垂直誘導位移較弱之中低區，而大谷翔平與鄧愷威的 Sweeper 則密集分佈於第一象限邊緣（強烈朝一壘側橫移逾 $38\ \mathrm{cm}$ 且維持正垂直誘導位移），提供清晰的跨球種對照基礎。
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.86\linewidth]{fig2_statcast_overview.png}
+  \includegraphics[width=0.82\linewidth]{fig2_statcast_overview.png}
   \caption{2026 年 MLB 例行賽四位研究對象 20 個主力球種之 Statcast 實測氣動位移分佈總覽（非 COL，$N = 7{,}789$）。橫軸為捕手視角水平位移 $\mathrm{pfx}_x$（$+x$ 朝一壘），縱軸為垂直位移 $\mathrm{pfx}_z$（$+z$ 向上），各球種採全篇固定配色。}
   \label{fig:overview}
 \end{figure}
@@ -544,53 +551,73 @@
 % ============================================================================
 % 第五章：結果與討論
 % ============================================================================
+\clearpage
 \section{結果與討論}
 \label{sec:results}
 
-\subsection{基準模型驗證、空氣阻力效應與局部 $C_d$ 代理值}
+\subsection{基準模型驗證、空氣阻力效應與有效 $C_d$ 代理值}
 \label{sec:results_baseline}
 
-\subsubsection{非高海拔主力球種基準進壘驗證（$\etaeff = 1$）}
-在統一基準參數（$\etaeff = 1$、$\rho = 1.17\ \mathrm{kg/m^3}$、$C_d = 0.346$；$\etaeff = 1$ 代表模型不額外縮放有效旋轉向量，並非假設真實球種無螺旋自轉）下，對全部 $7{,}789$ 顆非 COL 投球逐球積分至本壘板中央平面（全部軌跡均滿足求根殘差 $< 10^{-10}\ \mathrm{m}$ 且無未抵達案例）。圖~\ref{fig:yamamoto3d} 呈現山本由伸四種主力代表球之 3D 軌跡與本壘進壘點對照，表~\ref{tab:baseline} 彙整 12 個主力球種之本壘中央進壘點誤差（以 \texttt{plate\_x, plate\_z} 為主驗證指標，附 1,000 次場次群集 Bootstrap 95\% CI）。
+\subsubsection{非 COL 全部 20 個主力球種基準進壘驗證（$\etaeff = 1$）}
+在統一基準參數（$\etaeff = 1$、$\rho = 1.17\ \mathrm{kg/m^3}$、$C_d = 0.346$；$\etaeff = 1$ 代表模型不額外縮放有效旋轉向量，並非假設真實球種無螺旋自轉）下，對全部 $7{,}789$ 顆非 COL 投球逐球積分至本壘板中央平面（全部軌跡均滿足求根殘差 $< 10^{-10}\ \mathrm{m}$ 且無未抵達案例）。以模擬減實測定義各球進壘偏差 $\Delta x_i = x_{\mathrm{sim},i} - x_{\mathrm{obs},i}$、$\Delta z_i = z_{\mathrm{sim},i} - z_{\mathrm{obs},i}$，並定義有號平均偏差與二維均方根誤差（2D RMSE）：
+\begin{equation}
+  \mathrm{Bias}_x = \frac{1}{N}\sum_{i=1}^{N}\Delta x_i, \qquad
+  \mathrm{Bias}_z = \frac{1}{N}\sum_{i=1}^{N}\Delta z_i, \qquad
+  \mathrm{RMSE} = \sqrt{\frac{1}{N}\sum_{i=1}^{N}\left(\Delta x_i^2 + \Delta z_i^2\right)}.
+  \label{eq:rmse_bias}
+\end{equation}
+圖~\ref{fig:yamamoto3d} 呈現山本由伸四種主力代表球之 3D 軌跡與本壘進壘點對照，表~\ref{tab:baseline} 則完整彙整\textbf{全部 20 個非 COL 主力球種（合計 $N = 7{,}789$ 球）}之場次數 $G$、有號偏差、MAE 與 2D RMSE（附 1,000 次 \texttt{game\_pk} 場次群集 percentile Bootstrap 95\% CI，\texttt{seed = 42}）。
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{fig3_yamamoto_3d_trajectories.png}
-  \caption{山本由伸四種主力代表球（FF、CU、FS、FC）之基準模型（$\etaeff = 1$）驗證結果。(a) 3D 模擬軌跡，星號為放球點，虛線框為本壘板中央好球帶（$y = 0.22\ \mathrm{m}$）；(b) 本壘板中央進壘點模擬值（圓點）與實測值（叉號）對照。純前旋曲球（CU）與四縫線（FF）進壘接近實測，卡特球（FC）與指叉球（FS）於 $\etaeff = 1$ 下則出現系統性位移高估。}
+  \caption{山本由伸四種主力代表球（FF、CU、FS、FC，取最接近中位數之真實單球）之基準模型（$\etaeff = 1$）驗證結果。(a) 3D 模擬軌跡，星號為放球點，虛線框為本壘板中央好球帶（$y = 0.22\ \mathrm{m}$）；(b) 本壘板中央進壘點模擬值（圓點）與實測值（叉號）對照。純前旋曲球（CU）與四縫線（FF）進壘接近實測，卡特球（FC）與指叉球（FS）於 $\etaeff = 1$ 下則出現系統性位移高估。}
   \label{fig:yamamoto3d}
 \end{figure}
 
 \begin{table}[htbp]
   \centering
-  \caption{基準 3D 模型（$\etaeff = 1,\ \rho = 1.17\ \mathrm{kg/m^3},\ C_d = 0.346$）於 2026 非 COL 主力球種之本壘板中央進壘點驗證表。}
+  \caption{基準 3D 模型（$\etaeff = 1,\ \rho = 1.17\ \mathrm{kg/m^3},\ C_d = 0.346$）於 2026 非 COL 全部 20 個主力球種（$N = 7{,}789$）之本壘板中央進壘點完整驗證表（按 2D RMSE 由低至高排序）。}
   \label{tab:baseline}
-  \small
-  \renewcommand{\arraystretch}{1.14}
-  \begin{tabular}{@{}l c r c c c@{}}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.08}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{@{}l c r r r r c c c@{}}
     \toprule
-    \sffamily 投手 & \sffamily 球種 & \sffamily $N$ & \sffamily $\mathrm{plate}_x$ MAE ($\mathrm{cm}$) & \sffamily $\mathrm{plate}_z$ MAE ($\mathrm{cm}$) & \sffamily 本壘進壘 RMSE [95\% 場次 CI] ($\mathrm{cm}$) \\
+    \sffamily 投手 & \sffamily 球種 & \sffamily $N$ & \sffamily 場次 $G$ & \sffamily $\mathrm{Bias}_x$ ($\mathrm{cm}$) & \sffamily $\mathrm{Bias}_z$ ($\mathrm{cm}$) & \sffamily $\mathrm{MAE}_x$ ($\mathrm{cm}$) & \sffamily $\mathrm{MAE}_z$ ($\mathrm{cm}$) & \sffamily 2D RMSE [95\% 場次 CI] ($\mathrm{cm}$) \\
     \midrule
-    山本由伸 & CU & 360 & 5.50 & 6.68 & \textbf{10.07} [9.51, 10.69] \\
-    Misiorowski & FF & 1,615 & 8.16 & 4.24 & \textbf{10.44} [10.02, 10.87] \\
-    山本由伸 & FF & 715 & 10.46 & 3.98 & \textbf{12.34} [11.71, 12.95] \\
-    大谷翔平 & CU & 133 & 4.86 & 8.42 & \textbf{12.42} [9.99, 17.04] \\
-    鄧愷威 & FF & 340 & 18.65 & 5.83 & 21.20 [20.00, 22.58] \\
-    大谷翔平 & FF & 602 & 19.95 & 10.07 & 23.76 [22.19, 25.48] \\
-    山本由伸 & FS & 728 & 9.42 & 19.66 & 24.30 [23.82, 24.77] \\
-    大谷翔平 & ST & 393 & 17.13 & 31.24 & \textbf{37.32} [36.12, 38.67] \\
-    鄧愷威 & ST & 439 & 13.96 & 32.88 & \textbf{37.85} [36.60, 38.95] \\
-    山本由伸 & FC & 406 & 12.92 & 35.67 & 39.31 [38.59, 40.06] \\
-    Misiorowski & SL & 277 & 29.04 & 26.22 & \textbf{43.84} [42.53, 45.38] \\
-    山本由伸 & SL & 166 & 42.11 & 17.14 & 47.94 [46.99, 48.92] \\
+    山本由伸 & CU & 360 & 28 & $+4.74$ & $-6.51$ & 5.50 & 6.68 & \textbf{10.07} [9.51, 10.69] \\
+    Misiorowski & FF & 1,615 & 29 & $-8.07$ & $+3.66$ & 8.16 & 4.24 & \textbf{10.44} [10.02, 10.87] \\
+    山本由伸 & FF & 715 & 28 & $-10.39$ & $+3.31$ & 10.46 & 3.98 & \textbf{12.34} [11.71, 12.95] \\
+    大谷翔平 & CU & 133 & 14 & $+3.79$ & $-7.25$ & 4.86 & 8.42 & \textbf{12.42} [9.99, 17.04] \\
+    鄧愷威 & CH & 124 & 24 & $-4.77$ & $+14.49$ & 5.59 & 15.66 & 19.32 [18.18, 20.42] \\
+    山本由伸 & SI & 358 & 28 & $+7.13$ & $+16.96$ & 7.57 & 16.96 & 19.53 [18.85, 20.12] \\
+    鄧愷威 & FF & 340 & 28 & $-18.36$ & $+3.05$ & 18.65 & 5.83 & 21.20 [20.00, 22.58] \\
+    鄧愷威 & CU & 114 & 25 & $-2.62$ & $-21.18$ & 6.70 & 21.18 & 23.38 [22.21, 24.48] \\
+    鄧愷威 & SI & 203 & 27 & $-2.94$ & $+22.22$ & 4.43 & 22.22 & 23.73 [22.68, 24.58] \\
+    大谷翔平 & FF & 602 & 14 & $-19.95$ & $+9.99$ & 19.95 & 10.07 & 23.76 [22.19, 25.48] \\
+    山本由伸 & FS & 728 & 28 & $-6.85$ & $+19.50$ & 9.42 & 19.66 & 24.30 [23.82, 24.77] \\
+    大谷翔平 & FS & 114 & 14 & $-5.05$ & $+23.71$ & 8.56 & 23.71 & 27.24 [26.14, 28.44] \\
+    大谷翔平 & SI & 69 & 13 & $+4.32$ & $+26.98$ & 6.12 & 28.11 & 29.56 [28.48, 30.56] \\
+    Misiorowski & CU & 281 & 29 & $+23.62$ & $-16.69$ & 23.62 & 16.76 & 30.74 [29.39, 31.89] \\
+    大谷翔平 & ST & 393 & 14 & $+17.08$ & $-31.24$ & 17.13 & 31.24 & \textbf{37.32} [36.12, 38.67] \\
+    鄧愷威 & ST & 439 & 28 & $+12.87$ & $-32.88$ & 13.96 & 32.88 & \textbf{37.85} [36.60, 38.95] \\
+    山本由伸 & FC & 406 & 28 & $-9.61$ & $+35.66$ & 12.92 & 35.67 & 39.31 [38.59, 40.06] \\
+    Misiorowski & FC & 352 & 28 & $-17.32$ & $+34.36$ & 19.69 & 34.36 & 41.41 [40.47, 42.40] \\
+    Misiorowski & SL & 277 & 28 & $+18.18$ & $+14.37$ & 29.04 & 26.22 & \textbf{43.84} [42.53, 45.38] \\
+    山本由伸 & SL & 166 & 28 & $+42.05$ & $-0.15$ & 42.11 & 17.14 & 47.94 [46.99, 48.92] \\
+    \midrule
+    \multicolumn{2}{@{}l}{\textbf{合計（20 球種）}} & \textbf{7,789} & — & \multicolumn{5}{c}{完整涵蓋全體非 COL 主樣本，無球種遺漏} \\
     \bottomrule
-  \end{tabular}
+  \end{tabular}%
+  }
   \begin{tablenotes}
     \scriptsize
-    \item 註：本表以 2026 Statcast 同平面本壘中央進壘座標（\texttt{plate\_x, plate\_z}）作為主要模型驗證指標；95\% 信賴區間係以比賽場次（\texttt{game\_pk}）為抽樣單位執行 1,000 次場次群集 Bootstrap 所得。
+    \item 註：誤差定義為模擬減實測（$\Delta x = x_{\mathrm{sim}} - x_{\mathrm{obs}},\ \Delta z = z_{\mathrm{sim}} - z_{\mathrm{obs}}$）；95\% 信賴區間係以比賽場次（\texttt{game\_pk}，每球種 $G=13\text{--}29$ 場）為抽樣單位，固定 \texttt{seed = 42} 執行 1,000 次場次群集 percentile Bootstrap（取 $2.5\%$ 與 $97.5\%$ 分位數）所得。
   \end{tablenotes}
 \end{table}
 
-由表~\ref{tab:baseline} 可觀察到極為明確的物理分野：對近似純前旋之曲球（山本 CU $10.07\ \mathrm{cm}$、大谷 CU $12.42\ \mathrm{cm}$）與高效率後旋四縫線（Misiorowski FF $10.44\ \mathrm{cm}$、山本 FF $12.34\ \mathrm{cm}$），不經任何經驗參數擬合之基準模型即可達到約 $10\text{--}12\ \mathrm{cm}$ 之本壘進壘吻合度；然而對滑球、卡特球與 Sweeper，在 $\etaeff = 1$ 設定下會造成高達 $37.32\text{--}47.94\ \mathrm{cm}$ 的系統性誤差，顯示此類球種含有顯著螺旋自轉分量或非馬格努斯氣動效應。
+由表~\ref{tab:baseline} 的完整 20 球種結果與有號偏差可觀察到三項明確的物理特徵：（1）\textbf{誤差高度由系統性偏移主導}：多數球種之 $|\mathrm{Bias}_x| \approx \mathrm{MAE}_x$ 或 $|\mathrm{Bias}_z| \approx \mathrm{MAE}_z$，證明基準誤差主要源於物理模型系統偏移而非隨機雜訊；（2）\textbf{同類球種內亦存投手差異}：近似純前旋之曲球（山本 CU $10.07\ \mathrm{cm}$、大谷 CU $12.42\ \mathrm{cm}$）與高旋轉效率四縫線（Misiorowski FF $10.44\ \mathrm{cm}$、山本 FF $12.34\ \mathrm{cm}$）在不經參數擬合下即達 $10\text{--}12\ \mathrm{cm}$ 吻合度，但同為四縫線之鄧愷威 FF（$21.20\ \mathrm{cm}$，$\mathrm{Bias}_x = -18.36\ \mathrm{cm}$）與大谷 FF（$23.76\ \mathrm{cm}$，$\mathrm{Bias}_x = -19.95\ \mathrm{cm}$）則出現顯著負 $x$ 系統偏移（模型高估朝三壘側竄移），推測與其四縫線實際轉軸傾角、螺旋自轉（Gyro）分量較高或側向非馬格努斯效應有關，故不能以表現最佳的四縫線概括所有 FF；（3）\textbf{橫向變化球呈現極端誤差}：滑球、卡特球與 Sweeper 在 $\etaeff = 1$ 下造成 $37.32\text{--}47.94\ \mathrm{cm}$ 系統誤差（其中 Sweeper 垂直偏差達 $-31.24\text{--}-32.88\ \mathrm{cm}$），顯示此類球種含有顯著螺旋自轉或非馬格努斯氣動效應。
 
 \subsubsection{有／無空氣阻力對比：本壘末端動能差與淨高度差}
 為具體展現空氣阻力相較課本真空拋體的動力學影響，圖~\ref{fig:drag} 與表~\ref{tab:drag} 比較四位投手 8 顆合成中位數代表球在無阻力（$C_d = 0$）與標準阻力（$C_d = 0.346$，關閉旋轉以純粹檢視阻力效應）下抵達本壘中央之末速、末端動能差 $\Delta E_k = \frac{1}{2}m(v_{\mathrm{no\text{-}drag}}^2 - v_{\mathrm{drag}}^2)$ 與淨高度差 $\Delta z$。
@@ -632,15 +659,15 @@
 
 因兩種情境抵達本壘高度差僅 $4.1\text{--}7.4\ \mathrm{cm}$（重力作功差 $mg|\Delta z| \approx 0.06\text{--}0.11\ \mathrm{J}$，不足 $\Delta E_k$ 之 $0.7\%$），本壘末端動能差極接近空氣阻力全程所作負功。由於二次方阻力正比於 $v^2$，球速最高之 Misiorowski FF 呈現最大絕對末端動能差（$25.46\ \mathrm{J}$）；相對地，慢速曲球（山本 CU）飛行時間延長達 $+23.6\ \mathrm{ms}$，較長滯空使重力作用時間增加並配合阻力垂直分量，最終在本壘中央產生最大淨下墜差（$-7.40\ \mathrm{cm}$，約一顆棒球直徑）。
 
-\subsubsection{於 $y = 50\ \mathrm{ft}$ 同點反推局部有效阻力係數代理值 $C_{d,\mathrm{est},50\mathrm{ft}}$}
-為檢驗常數 $C_d = 0.346$ 近似之合理性並避免混用不同位置之速度與加速度，本研究於零風近似與固定代表性密度（$\rho = 1.17\ \mathrm{kg/m^3}$）假設下，依式~(\ref{eq:cd_est50}) 同點採用 $y = 50\ \mathrm{ft}$ 處之局部速度 $\vec{v}_{50}$ 與 Statcast 局部氣動加速度，對全部 $7{,}789$ 顆非 COL 投球計算局部有效代理值 $C_{d,\mathrm{est},50\mathrm{ft}}$（物理檢核區間 $[0.15, 0.60]$ 內計 $7{,}789 / 7{,}789$ 顆全數通過、排除 $0$ 筆），結果見圖~\ref{fig:cd}。
+\subsubsection{以 $y = 50\ \mathrm{ft}$ 速度與常加速度擬合參數反推有效阻力代理值 $C_{d,\mathrm{est},50\mathrm{ft}}$}
+為檢驗常數 $C_d = 0.346$ 近似之合理性，本研究於零風近似與固定代表性密度（$\rho = 1.17\ \mathrm{kg/m^3}$）假設下，依式~(\ref{eq:cd_est50}) 結合 $y = 50\ \mathrm{ft}$ 處之速度向量 $\vec{v}_{50}$ 與 Statcast 九參數常加速度擬合參數 $(a_x, a_y, a_z)$，對全部 $7{,}789$ 顆非 COL 投球計算有效阻力代理值 $C_{d,\mathrm{est},50\mathrm{ft}}$（物理檢核區間 $[0.15, 0.60]$ 內計 $7{,}789 / 7{,}789$ 顆全數通過、排除 $0$ 筆），結果見圖~\ref{fig:cd}。
 
-全體局部代理中位數為 \textbf{$C_{d,\mathrm{est},50\mathrm{ft}} = 0.312$}（IQR $0.294\text{--}0.330$）。局部代理值顯示常數 $C_d = 0.346$ 可作為基準近似，但其與實測反推中位數（$0.312$，IQR $0.294\text{--}0.330$）存在約 $9.8\%$ 的系統性差異（基準常數高於 IQR 上界 $0.330$），仍需考慮空氣密度、風場及球種差異。同時，$C_{d,\mathrm{est},50\mathrm{ft}}$ 與 $y = 50\ \mathrm{ft}$ 總旋轉參數 $S_{\mathrm{total},50\mathrm{ft}}$ 呈現探索性正相關（\textbf{$r = +0.301$}，線性斜率 $+0.175$），與局部速率 $|\vec{v}_{50}|$ 呈微弱負相關（$r = -0.184$）：高轉速比曲球與伸卡球代理值較高（山本 CU $0.350$、大谷 CU $0.349$、鄧愷威 SI $0.335$），卡特球與滑球較低（山本 FC $0.281$、山本 SL $0.289$、Misiorowski SL $0.289$）。須強調 $C_{d,\mathrm{est},50\mathrm{ft}}$ 係基於固定空氣密度與零風假設之模型反推局部有效代理值，並非風洞直接量測；且此相關係數為跨球種整體樣本之探索性結果，可能受到球種組成、投手差異及速度分布影響，尚不能視為旋轉參數對阻力係數的獨立因果效應。
+全體有效代理中位數為 \textbf{$C_{d,\mathrm{est},50\mathrm{ft}} = 0.312$}（IQR $0.294\text{--}0.330$）。此結果顯示常數 $C_d = 0.346$ 可作為基準近似，但其與反推代理中位數（$0.312$，IQR $0.294\text{--}0.330$）存在約 $9.8\%$ 的系統性差異（基準常數高於 IQR 上界 $0.330$），仍需考慮空氣密度、風場及球種差異。同時，$C_{d,\mathrm{est},50\mathrm{ft}}$ 與 $y = 50\ \mathrm{ft}$ 總旋轉參數 $S_{\mathrm{total},50\mathrm{ft}}$ 呈現探索性正相關（\textbf{$r = +0.301$}，線性斜率 $+0.175$），與速率 $|\vec{v}_{50}|$ 呈微弱負相關（$r = -0.184$）：高轉速比曲球與伸卡球代理值較高（山本 CU $0.350$、大谷 CU $0.349$、鄧愷威 SI $0.335$），卡特球與滑球較低（山本 FC $0.281$、山本 SL $0.289$、Misiorowski SL $0.289$）。須強調 \texttt{ax, ay, az} 本質屬全程九參數等加速度擬合參數而非 $50\ \mathrm{ft}$ 單點瞬時加速度量測，故 $C_{d,\mathrm{est},50\mathrm{ft}}$ 僅為固定密度與零風假設下之有效代理值，並非風洞直接量測；且此相關係數為跨球種整體樣本之探索性結果，可能受到球種組成、投手差異及速度分布影響，尚不能視為旋轉參數對阻力係數的獨立因果效應。
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{fig8_empirical_cd.png}
-  \caption{於 $y = 50\ \mathrm{ft}$ 同點反推之局部有效阻力係數代理值 $C_{d,\mathrm{est},50\mathrm{ft}}$ 分析（非 COL，$N = 7{,}789 / 7{,}789$，零風近似、固定 $\rho = 1.17\ \mathrm{kg/m^3}$）。(a) $C_{d,\mathrm{est},50\mathrm{ft}}$ 隨同點總旋轉參數 $S_{\mathrm{total},50\mathrm{ft}}$ 之散佈與線性趨勢（$r = +0.301$），對照常數 $0.346$（紅虛線）與局部中位數 $0.312$（藍點線）；(b) 12 個主力球種之局部代理中位數與 IQR 分布。}
+  \caption{以 $y = 50\ \mathrm{ft}$ 速度與九參數常加速度擬合參數反推之有效阻力係數代理值 $C_{d,\mathrm{est},50\mathrm{ft}}$ 分析（非 COL 全體 20 球種，$N = 7{,}789 / 7{,}789$，零風近似、固定 $\rho = 1.17\ \mathrm{kg/m^3}$）。(a) $C_{d,\mathrm{est},50\mathrm{ft}}$ 隨 $S_{\mathrm{total},50\mathrm{ft}}$ 之散佈與線性趨勢（$r = +0.301$），對照常數 $0.346$（紅虛線）與全體中位數 $0.312$（藍點線）；(b) 12 個代表主力球種之代理中位數與 IQR 分布（其餘球種見表~\ref{tab:baseline} 所對應完整樣本與 \texttt{table3\_empirical\_cd.csv}）。}
   \label{fig:cd}
 \end{figure}
 
@@ -666,14 +693,14 @@
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.84\linewidth]{fig_sweeper_ssw_comparison.png}
+  \includegraphics[width=0.80\linewidth]{fig_sweeper_ssw_comparison.png}
   \caption{捕手視角針孔透視投影下之大谷翔平（橘圓）與鄧愷威（綠方）Sweeper 好球帶幾何對照（本壘中央維持 $1:1$ 公分比例）。虛線為純馬格努斯軌跡（$\etaeff \approx 0.30$），實線為樣本內現象學對齊之參考軌跡，視覺呈現總距 $23.85\ \mathrm{cm}$ 與 $22.93\ \mathrm{cm}$ 之描述性 PFX 位移差。}
   \label{fig:sweeper_catcher}
 \end{figure}
 
-圖~\ref{fig:sweeper_2stage} 呈現清晰現象：由於兩人 Sweeper 的光學轉軸皆指向斜下方（$< 90^\circ$），在純馬格努斯架構下，即使套用樣本內校準之模型等效旋轉縮放參數（大谷 $\etaeff = 30.4\%$、鄧愷威 $\etaeff = 29.8\%$），模型反事實垂直位移仍預測球應明顯下墜（$-13.39\ \mathrm{cm}$ 與 $-18.01\ \mathrm{cm}$）；然而 Statcast 實測 $\mathrm{pfx}_z$ 中位數分別維持在 $+9.14\ \mathrm{cm}$ 與 $+2.44\ \mathrm{cm}$，兩者之描述性垂直 PFX 位移差達 \textbf{$+22.53\ \mathrm{cm}$ 與 $+20.45\ \mathrm{cm}$}。
+圖~\ref{fig:sweeper_2stage} 與圖~\ref{fig:sweeper_catcher} 呈現兩項關鍵模型邊界：（1）\textbf{垂直與水平方向皆留有顯著描述性位移差}：由於兩人 Sweeper 的光學轉軸皆指向斜下方（$< 90^\circ$），在純馬格努斯架構下，即使套用樣本內校準之模型等效旋轉縮放參數（大谷 $\etaeff = 30.4\%$、鄧愷威 $\etaeff = 29.8\%$），依式~(\ref{eq:model_pfx}) 算得之模型反事實垂直位移仍預測球應明顯下墜（$-13.39\ \mathrm{cm}$ 與 $-18.01\ \mathrm{cm}$），而 Statcast 實測 $\mathrm{pfx}_z$ 中位數分別為 $+9.14\ \mathrm{cm}$ 與 $+2.44\ \mathrm{cm}$，形成 \textbf{$+22.53\ \mathrm{cm}$ 與 $+20.45\ \mathrm{cm}$} 之描述性垂直 PFX 位移差；同時，圖~\ref{fig:sweeper_catcher} 總幾何位移差（$23.85\ \mathrm{cm}$ 與 $22.93\ \mathrm{cm}$）中亦隱含 \textbf{$+7.85\ \mathrm{cm}$ 與 $+10.39\ \mathrm{cm}$ 之水平方向描述性 PFX 位移差}（模型反事實 $\mathrm{pfx}_x$ 分別為 $+30.25\ \mathrm{cm}$ 與 $+28.01\ \mathrm{cm}$，低於實測中位數 $+38.10\ \mathrm{cm}$ 與 $+38.40\ \mathrm{cm}$）；（2）\textbf{校準後整體誤差依然偏高}：即便經過樣本內單參數 $\etaeff$ 校準，兩人全樣本本壘進壘 RMSE 仍高達 \textbf{$23.74\ \mathrm{cm}$ 與 $23.60\ \mathrm{cm}$}，明確顯示單靠線性縮放有效旋轉量之純馬格努斯模型在水平與垂直兩軸上皆仍明顯不準，不能僅聚焦於垂直差或單一 SSW 機制解讀。
 
-須嚴謹界定本節之物理解讀邊界：\textbf{本研究將 Statcast 官方 PFX 與模型反事實位移差作為描述性比較指標。由於兩者採用不同的追蹤與參考軌跡定義，因此其差值僅用於呈現純馬格努斯模型的解釋限制，不代表嚴格定義下的模型預測殘差，亦不能直接換算為額外升力。}同時，雖然上述正向垂直位移差之方向與縫線尾流效應（SSW）文獻~\cite{bp_ssw2020,smith2020} 所描述的非馬格努斯氣動效應相容，但在缺乏逐球縫線初始相位、完整三維旋轉軸（$\omega_y$）與逐場風場量測的條件下，尚不能唯一識別 SSW，因此本報告僅將 SSW 列為候選物理機制。
+須嚴謹界定本節之物理解讀邊界：\textbf{本研究將 Statcast 官方 PFX 與式~(\ref{eq:model_pfx}) 之模型反事實位移差作為描述性比較指標。由於兩者採用不同的追蹤與參考軌跡定義，因此其差值僅用於呈現純馬格努斯模型的解釋限制，不代表嚴格定義下的模型預測殘差，亦不能直接換算為額外升力。}同時，雖然上述正向垂直位移差之方向與縫線尾流效應（SSW）文獻~\cite{bp_ssw2020,smith2020} 所描述的非馬格努斯氣動效應相容，但在缺乏逐球縫線初始相位、完整三維旋轉軸（$\omega_y$）與逐場風場量測的條件下，尚不能唯一識別 SSW，亦無法分離水平與垂直誤差中不同氣動或追蹤因素的各自貢獻，因此本報告僅將 SSW 列為候選物理機制。
 
 % ----------------------------------------------------------------------------
 \subsection{純物理環境干擾敏感度模擬：高海拔低密度與強風}
@@ -709,7 +736,7 @@
   }
 \end{table}
 
-模擬呈現兩項清晰的流體力學規律：（1）\textbf{低密度情境同步縮減氣動變化}：因空氣阻力與馬格努斯力皆正比於 $\rho$，空氣稀薄使四縫線上飄減少 $5.0\text{--}5.3\ \mathrm{cm}$，使山本大曲球下墜減少 $+8.4\ \mathrm{cm}$；（2）\textbf{逆風對慢速大曲球具顯著放大效應}：$10\ \mathrm{m/s}$ 逆風一方面提高相對風速 $|\vrel|$、放大正比於 $|\vrel|^2$ 的前旋向下馬格努斯力，另一方面將山本曲球飛行時間由 $496.3\ \mathrm{ms}$ 延長至 $514.7\ \mathrm{ms}$，雙重疊加造就 $-37.1\ \mathrm{cm}$ 額外下墜與 \textbf{$43.2\ \mathrm{cm}$} 總進壘偏移，遠超高速四縫線之 $18.6\text{--}18.9\ \mathrm{cm}$。
+模擬呈現兩項清晰的流體力學規律：（1）\textbf{低密度情境同步縮減氣動變化}：因空氣阻力與馬格努斯力皆正比於 $\rho$，空氣稀薄使四縫線正垂直誘導位移減少 $5.0\text{--}5.3\ \mathrm{cm}$（進壘高度下降），使山本大曲球下墜減少 $+8.4\ \mathrm{cm}$；（2）\textbf{逆風對慢速大曲球具顯著放大效應}：$10\ \mathrm{m/s}$ 逆風一方面提高相對風速 $|\vrel|$、放大正比於 $|\vrel|^2$ 的前旋向下馬格努斯力，另一方面將山本曲球飛行時間由 $496.3\ \mathrm{ms}$ 延長至 $514.7\ \mathrm{ms}$，雙重疊加造就 $-37.1\ \mathrm{cm}$ 額外下墜與 \textbf{$43.2\ \mathrm{cm}$} 總進壘偏移，遠超高速四縫線之 $18.6\text{--}18.9\ \mathrm{cm}$。
 
 % ----------------------------------------------------------------------------
 \subsection{山本由伸自然共放球共軌幾何示範}
@@ -754,8 +781,8 @@
   \centering
   \caption{本專題三層誤差來源綜合預算表（Error Budget）。}
   \label{tab:budget}
-  \small
-  \renewcommand{\arraystretch}{1.16}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.08}
   \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.15cm} >{\raggedright\arraybackslash}p{3.95cm} c >{\raggedright\arraybackslash}X@{}}
     \toprule
     \sffamily 誤差層級 & \sffamily 代表指標與量級 & \sffamily 對應章節 & \sffamily 物理判定與影響 \\
@@ -764,7 +791,7 @@
     \textbf{2. 統計抽樣不確定度} & 本壘 RMSE 95\% CI 最大單側偏離幅度 $0.43\text{--}4.62\ \mathrm{cm}$ & 第~\ref{sec:results_baseline}~節 & 以 1,000 次 \texttt{game\_pk} 場次 Cluster Bootstrap 量化，不對稱區間取最大單側偏離 \\
     \textbf{3a. 物理模型偏差：旋轉效率與 2D 轉軸} & $\etaeff = 1$ 基準對滑球／卡特球／Sweeper 誤差 $37\text{--}48\ \mathrm{cm}$ & 第~\ref{sec:results_baseline}、\ref{sec:results_sweeper}~節 & 公開資料僅具二維 \texttt{spin\_axis} 且設 $\omega_y=0$，未納入逐球螺旋自轉比例 \\
     \textbf{3b. 物理模型偏差：非馬格努斯位移差異} & Sweeper 套用 $\etaeff \approx 0.30$ 後描述性垂直 PFX 位移差 $+20.4\text{--}22.5\ \mathrm{cm}$ & 第~\ref{sec:results_sweeper}~節 & 描述性對照與 SSW 候選機制相容；兩套 PFX 定義不同且未量測縫線相位，未唯一識別 \\
-    \textbf{3c. 物理模型偏差：常數 $C_d$ 與環境假設} & $y=50\ \mathrm{ft}$ 局部代理中位數 $0.312$ vs.\ 常數 $0.346$（差約 $9.8\%$） & 第~\ref{sec:results_baseline}、\ref{sec:results_env}~節 & 未逐場代入真實氣壓／溫濕度／風場，亦未建模動態 $C_d(S)$ 與轉速衰減 \\
+    \textbf{3c. 物理模型偏差：常數 $C_d$ 與環境假設} & $y=50\ \mathrm{ft}$ 速度與常加速度擬合參數反推代理中位數 $0.312$ vs.\ 常數 $0.346$（差約 $9.8\%$） & 第~\ref{sec:results_baseline}、\ref{sec:results_env}~節 & 未逐場代入真實氣壓／溫濕度／風場，亦未建模動態 $C_d(S)$ 與轉速衰減 \\
     \bottomrule
   \end{tabularx}
   \begin{tablenotes}
@@ -778,22 +805,23 @@
 % ============================================================================
 \section{結論與模型限制}
 \label{sec:conclusion}
+\begin{spacing}{1.17}
 
 \subsection{核心物理結論}
-本研究以牛頓第二定律建立 3D 棒球空氣動力學物理機制模型，對齊 2026 年 MLB Statcast（ABS 新制）本壘板中央平面並經 $7{,}789$ 顆非高海拔例行賽真實投球檢驗，歸納四項核心結論：
-\begin{enumerate}[leftmargin=2em,itemsep=3pt]
+本研究以牛頓第二定律建立 3D 棒球空氣動力學物理機制模型，對齊 2026 年 MLB Statcast（ABS 新制）本壘板中央平面並經 $7{,}789$ 顆非 COL（排除丹佛 Coors Field 主場）例行賽真實投球檢驗，歸納四項核心結論：
+\begin{enumerate}[leftmargin=2em,itemsep=1pt,topsep=2pt,parsep=0pt]
   \item \textbf{數值求解器完成無阻力拋體 Verification 與步長收斂檢驗}：RK4 搭配具區間保護之 Newton--Raphson 求根法，於無阻力拋體解析解驗證（誤差 $2.532 \times 10^{-15}\ \mathrm{m}$）及 3D 四縫線速球收斂測試（Euler 斜率 $1.000$、RK4 斜率 $4.009$、$\Delta t = 10^{-3}\ \mathrm{s}$ 誤差 $2.04 \times 10^{-14}\ \mathrm{m}$）中皆達雙精度浮點誤差量級，確認演算法正確求解給定 ODE 系統。
-  \item \textbf{基準進壘驗證與空氣阻力效應量化}：在預設 $\etaeff = 1$ 下，純前旋曲球與高效率四縫線之本壘進壘 RMSE 為 $10.07\text{--}12.42\ \mathrm{cm}$，滑球、卡特球與 Sweeper 則高達 $37.32\text{--}47.94\ \mathrm{cm}$。有／無阻力對比顯示本壘末端動能差達 $17.2\%\text{--}17.6\%$，慢速曲球淨高度差達 $-7.40\ \mathrm{cm}$；於 $y = 50\ \mathrm{ft}$ 同點反推之局部有效代理值中位數 $C_{d,\mathrm{est},50\mathrm{ft}} = 0.312$（IQR $0.294\text{--}0.330$），較常數基準 $0.346$ 低約 $9.8\%$，與總旋轉參數 $S_{\mathrm{total},50\mathrm{ft}}$ 呈現非因果之探索性正相關（$r = +0.301$）。
-  \item \textbf{Sweeper 描述性 PFX 位移差揭示純馬格努斯模型邊界}：大谷翔平與鄧愷威 Sweeper 在套用樣本內現象學校準參數（$\etaeff \approx 0.30$）後，官方 Statcast PFX 與模型反事實 PFX 之間仍存在 $+22.53\ \mathrm{cm}$ 與 $+20.45\ \mathrm{cm}$ 之描述性垂直位移差。因兩套 PFX 定義不同，該差值不代表嚴格預測殘差亦不直接換算為升力；其方向雖與縫線尾流效應（SSW）相容，但受限於未量測縫線相位、$\omega_y$ 與逐場風場，僅將 SSW 列為候選機制。
-  \item \textbf{環境敏感度與自然共放球幾何分離}：在基準模型（$\etaeff = 1$）下，代表性低密度情境（$\rho = 1.010\ \mathrm{kg/m^3}$）使曲球上移 $+8.4\ \mathrm{cm}$、四縫線下降 $5.0\text{--}5.3\ \mathrm{cm}$，而 $10\ \mathrm{m/s}$ 逆風（$+y$）對慢速大曲球造成 $43.2\ \mathrm{cm}$ 總進壘偏移；另於山本由伸合成中位數代表球之自然共放球示範中，FF 與 FS 於打者決策參考平面（$y = 23.8\ \mathrm{ft}$）僅距 $3.02\ \mathrm{cm}$，抵達本壘中央時擴大 $6.00$ 倍至 $18.13\ \mathrm{cm}$。
+  \item \textbf{完整 20 球種基準驗證與空氣阻力效應量化}：在預設 $\etaeff = 1$ 下，全數 20 球種（$7{,}789$ 球）誤差皆由系統性偏移主導；純前旋曲球（山本／大谷 CU）與高旋轉效率四縫線（Misiorowski／山本 FF）本壘進壘 RMSE 為 $10.07\text{--}12.42\ \mathrm{cm}$，但同為四縫線之鄧愷威 FF（$21.20\ \mathrm{cm}$）與大谷 FF（$23.76\ \mathrm{cm}$）具顯著水平負偏移（可能與轉軸傾角與 Gyro 分量有關），橫向變化球種則高達 $37.32\text{--}47.94\ \mathrm{cm}$。有／無阻力對比顯示本壘末端動能差達 $17.2\%\text{--}17.6\%$，慢速曲球淨高度差達 $-7.40\ \mathrm{cm}$；以 $y = 50\ \mathrm{ft}$ 速度與九參數常加速度擬合參數反推之有效阻力代理值中位數 $C_{d,\mathrm{est},50\mathrm{ft}} = 0.312$（IQR $0.294\text{--}0.330$），較常數基準 $0.346$ 低約 $9.8\%$，與 $S_{\mathrm{total},50\mathrm{ft}}$ 呈非因果探索性正相關（$r = +0.301$）。
+  \item \textbf{Sweeper 描述性 PFX 位移差揭示純馬格努斯模型邊界}：大谷翔平與鄧愷威 Sweeper 經樣本內現象學校準（$\etaeff \approx 0.30$）後，全樣本本壘進壘 RMSE 仍高達 $23.74\ \mathrm{cm}$ 與 $23.60\ \mathrm{cm}$，官方與模型反事實 PFX 之間除存在 $+22.53\ \mathrm{cm}$ 與 $+20.45\ \mathrm{cm}$ 描述性垂直位移差外，亦隱含 $+7.85\ \mathrm{cm}$ 與 $+10.39\ \mathrm{cm}$ 水平位移差，顯示純馬格努斯單參數縮放仍有顯著未解釋誤差。因兩套 PFX 定義不同，該差值不代表嚴格預測殘差亦不直接換算為升力；其正向垂直方向雖與縫線尾流效應（SSW）相容，但受限於未量測縫線相位、$\omega_y$ 與逐場風場，僅將 SSW 列為候選機制。
+  \item \textbf{環境敏感度與自然共放球幾何分離}：在基準模型（$\etaeff = 1$）下，代表性低密度情境（$\rho = 1.010\ \mathrm{kg/m^3}$）使曲球上移 $+8.4\ \mathrm{cm}$、四縫線正垂直誘導位移縮減 $5.0\text{--}5.3\ \mathrm{cm}$，而 $10\ \mathrm{m/s}$ 逆風（$+y$）對慢速大曲球造成 $43.2\ \mathrm{cm}$ 總進壘偏移；另於山本由伸合成中位數代表球之自然共放球示範中，FF 與 FS 於打者決策參考平面（$y = 23.8\ \mathrm{ft}$~\cite{tunneling}）僅距 $3.02\ \mathrm{cm}$，抵達本壘中央時擴大 $6.00$ 倍至 $18.13\ \mathrm{cm}$。
 \end{enumerate}
 
 \subsection{模型限制、先前探索之取捨與未來改進方向}
 基於科學誠實原則，本研究明確歸納四項模型本質限制，並說明開發過程中曾嘗試卻主動放棄之進階分支：
 \begin{enumerate}[leftmargin=2em,itemsep=1pt,topsep=2pt,parsep=0pt]
   \item \textbf{二維轉軸近似與省略流場細節}：公開 Statcast 僅提供 $x$--$z$ 平面二維 \texttt{spin\_axis} 且無逐球縫線相位角，模型令 $\omega_y = 0$，刻意省略逐球轉軸偏折角統計與 CFD 求解；捕手透視圖之校準軌跡僅屬樣本內現象學示範。
-  \item \textbf{常數氣動係數與轉速衰減未建模}：模型未納入動態 $C_d(S)$、飛行期間約 $2\%\text{--}5\%$ 自轉衰減與縫線方位差異；圖~\ref{fig:cd} 之 $C_{d,\mathrm{est},50\mathrm{ft}}$ 僅為固定密度與零風假設下之局部代理值。
-  \item \textbf{統一夏季環境假設與純模擬干擾}：非高海拔驗證統一採 $\rho = 1.17\ \mathrm{kg/m^3}$ 與無風假設，未串接實時氣象；第~\ref{sec:results_env}~節高海拔模擬亦未結合多場實測氣象做因果檢定。
+  \item \textbf{常數氣動係數與轉速衰減未建模}：模型未納入動態 $C_d(S)$、飛行期間約 $2\%\text{--}5\%$ 之典型自轉衰減~\cite{nathan2008,nathan_calc} 與縫線方位差異；圖~\ref{fig:cd} 之 $C_{d,\mathrm{est},50\mathrm{ft}}$ 僅為零風與固定密度下以九參數常加速度擬合參數反推之有效代理值。
+  \item \textbf{統一夏季環境假設與純模擬干擾}：非 COL 樣本統一採 $\rho = 1.17\ \mathrm{kg/m^3}$ 與無風假設，未串接實時氣象或校正其餘 29 座球場之海拔差異；第~\ref{sec:results_env}~節高海拔模擬亦未結合多場實測氣象做因果檢定。
   \item \textbf{合成代表球幾何共軌限制}：自然共放球採全季合成中位數代表球，非同場實際連續兩球配對，且未耦合打者視覺生理感知與揮棒反應時間模型。
 \end{enumerate}
 
@@ -801,21 +829,22 @@
 \noindent\textbf{\sffamily 先期探索嘗試之問題檢視與放棄原因：}開發與方法學自我檢視期間，我們曾實作多項延伸分析，經盤點物理假設與資料限制後，發現存在難以消除之結構性誤差或過度推論風險，遂決定捨棄：
 \begin{itemize}[leftmargin=1.8em,itemsep=1pt,topsep=2pt,parsep=0pt]
   \item \textbf{全球種 $\etaeff$ 反推與真實 Gyro 解讀}：曾對全部主力球種最佳化 $\etaeff$ 並做場次留出測試，試圖將 $1-\etaeff$ 解讀為螺旋自轉比例；但因公開資料缺少 $\omega_y$，校準參數會同時吸收 $C_L(S)$、風場、密度與轉速衰減誤差，無法還原真實 active spin，故僅於 Sweeper 保留作等效縮放參考。
-  \item \textbf{等效偏角 $\Delta\phi$ 與全程加速度比對}：曾以 2D 公式反推橫向加速度偏角 $\Delta\phi$ 檢驗 SSW，並將全程平均等效加速度對照 Statcast \texttt{ax, ay, az}；惟 2D 反推對斜向 3D 速度不成立且易受風場干擾，Statcast 加速度亦係 $y=50\ \mathrm{ft}$ 局部擬合值，與全程平均量口徑不一致，且缺乏縫線相位無法唯一識別 SSW，故全數撤除。
-  \item \textbf{Coors Field 單場（62 球）實戰對照}：原擬以丹佛單場 62 球對非高海拔場次做 Bootstrap 統計檢定，但單場無法估計場間變異、缺實時氣象，且實測 \texttt{pfx\_z} 與模擬 \texttt{plate\_z} 依變數不同，難以排除混淆因子，故改為純物理控制變因模擬。
+  \item \textbf{等效偏角 $\Delta\phi$ 與全程加速度比對}：曾以 2D 公式反推橫向加速度偏角 $\Delta\phi$ 檢驗 SSW，並將全程平均等效加速度對照 Statcast \texttt{ax, ay, az}；惟 2D 反推對斜向 3D 速度不成立且易受風場干擾，Statcast \texttt{ax, ay, az} 亦係九參數常加速度擬合係數而非局部瞬時量測，且缺乏縫線相位無法唯一識別 SSW，故全數撤除。
+  \item \textbf{Coors Field 單場（62 球）實戰對照}：原擬以丹佛單場 62 球對非 COL 場次做 Bootstrap 統計檢定，但單場無法估計場間變異、缺實時氣象，且實測 \texttt{pfx\_z} 與模擬 \texttt{plate\_z} 依變數不同，難以排除混淆因子，故改為純物理控制變因模擬。
   \item \textbf{最佳化「理想共軌」與繁複極限測試}：曾人為最佳化變化球出手角以強迫決策面交會，惟脫離真實出手散佈且缺視覺模型驗證，故改採自然共放球；另亦精簡過於繁瑣之理想驗證分支，集中驗證無阻力拋體與 3D 步長收斂。
 \end{itemize}
 \vspace{2pt}
 \noindent\textbf{\sffamily 未來改進方向：}未來應串接逐場實時氣壓、溫濕度與風場觀測，導入動態 $C_d(S)$ 與自轉衰減項，並結合完整三維角速度與縫線方位追蹤資料進行多場次驗證。
+\end{spacing}
 
 % ============================================================================
 % 參考文獻
 % ============================================================================
 \clearpage
 {\raggedright\small
-\begin{spacing}{1.08}
-\begin{thebibliography}{9}
-\setlength{\itemsep}{0.5pt}
+\begin{spacing}{1.04}
+\begin{thebibliography}{10}
+\setlength{\itemsep}{0pt}
 \addcontentsline{toc}{section}{參考文獻}
 
 \bibitem{nathan2008}
@@ -844,6 +873,9 @@ R.~K. Adair, \textit{The Physics of Baseball}, 3rd ed. (HarperCollins, New York,
 
 \bibitem{statcast}
 MLB Advanced Media, ``Statcast Search CSV Documentation,'' Baseball Savant, \url{https://baseballsavant.mlb.com/csv-docs} (accessed Dec.\ 2026).
+
+\bibitem{mlb_rules}
+Major League Baseball, \textit{Official Baseball Rules}, Rule 3.01 (The Ball: weight $5\text{--}5\frac{1}{4}\ \mathrm{oz}$, circumference $9\text{--}9\frac{1}{4}\ \mathrm{in}$), Office of the Commissioner of Baseball (2026 ed.).
 
 \end{thebibliography}
 \end{spacing}
